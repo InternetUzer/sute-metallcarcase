@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from flask import abort, flash, g, redirect, request
 
-from content import BUILDINGS
+from content import BUILDINGS, HOME_INTRO
 from photo_library import convert_photo
 
 
@@ -22,7 +22,7 @@ SECTIONS = {
         field('benefit3', 'Подтверждённое преимущество 3'),
         field('caption', 'Подпись главного фото: объект и ваши работы', 'textarea', 600),
         field('caption_url', 'Куда ведёт подпись фото', 'page')], defaults={
-            'intro': 'Изготовление, монтаж и строительные работы. Возьмём на себя весь объект или отдельный этап по вашему проекту.',
+            'intro': HOME_INTRO,
             'caption': 'Промышленные и складские здания', 'caption_url': '/angary-i-sklady'}),
     'company': dict(title='Компания: история, документы, гарантии', path='/o-kompanii', fields=[
         field('intro', 'Кратко о компании', 'textarea', 1500),
