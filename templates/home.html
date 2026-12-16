@@ -1,12 +1,12 @@
 {% extends 'base.html' %}{% block content %}
 <section class="hero container">
   <div class="hero-copy"><div class="hero-copy-inner">
-    <span class="eyebrow">Для зданий и сооружений</span>
+    <span class="eyebrow">Ангары, склады и производственные здания</span>
     <h1>{% if seo_h1 %}{{ seo_h1 }}{% else %}Металло&shy;конструкции,<br><em>бетон и кровля</em>{% endif %}</h1>
     <p class="preserve-lines">{{ owner_sections.home.intro }}</p>
     {% if owner_sections.home.benefit1 or owner_sections.home.benefit2 or owner_sections.home.benefit3 %}<ul class="hero-benefits">{% for key in ['benefit1','benefit2','benefit3'] %}{% if owner_sections.home[key] %}<li>{{ owner_sections.home[key] }}</li>{% endif %}{% endfor %}</ul>{% endif %}
     <div class="hero-buttons"><a class="button button-orange" href="/request">Запросить расчёт {{ arrow() }}</a><a class="text-link" href="/produkciya">Посмотреть работы ↗</a></div>
-    <p class="hero-help">Можно начать с описания задачи, без готовых чертежей.</p>
+    <p class="hero-help">Можно обратиться без чертежей. Расскажите, что нужно построить, в каком городе и какие размеры вы планируете.</p>
   </div></div>
   <div class="hero-image">{{ picture('hero','Ангар из металлоконструкций — фотография с сайта Металл-Каркас',true) }}{% if owner_sections.home.caption %}<div class="image-note"><span>{{ owner_sections.home.caption }}</span>{% if owner_sections.home.caption_url %}<a href="{{ owner_sections.home.caption_url }}" aria-label="Подробнее об объекте">{{ arrow() }}</a>{% endif %}</div>{% endif %}</div>
 </section>
