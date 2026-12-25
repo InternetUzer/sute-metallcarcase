@@ -82,6 +82,96 @@ function recoveryServer() {
   return { records, calls, fetch };
 }
 
+function resetDisk(f) {
+  f.disk.mkdir = async () => {};
+  f.disk.list = async directory => [...f.files.keys()].filter(p => p.slice(0, p.lastIndexOf('/')) === directory)
+    .map(p => ({ name: p.slice(p.lastIndexOf('/') + 1), type: 'file' }));
+  f.disk.remove = async p => { f.calls.push(['remove', p]); f.files.delete(p); };
+}
+function fillReset(body, password = 'synthetic-admin-password') {
+  const inputs = all(modal(body)).filter(n => n.tag === 'input');
+  inputs[0].value = inputs[1].value = 'fresh-test-economy-password';
+  inputs[2].value = password;
+  inputs[3].checked = true;
+}
+
+test('explicit reset requires owner confirmation and admin password before any old file is removed', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  const before = f.files.get(PATH);
+  resetDisk(f); await f.api.lockEcon(); f.api.unlockEcon(() => {});
+  find(f.body, 'button', 'Удалить старую экономику и создать новую').events.click();
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Подтвердите удаление/);
+  assert.equal(server.calls.length, 0);
+  fillReset(f.body, 'incorrect-password'); await submit(f.body);
+  assert.match(modal(f.body).textContent, /Неверный пароль/);
+  assert.equal(f.files.get(PATH), before);
+  assert.equal(f.calls.filter(([op]) => op === 'remove').length, 0);
+  fillReset(f.body); await submit(f.body);
+  assert.match(modal(f.body).textContent, /Код восстановления/);
+  assert.equal(f.calls.filter(([op]) => op === 'remove').length, 1);
+  assert.notEqual(f.files.get(PATH), before);
+  assert.ok(!JSON.stringify(f.api.econ.session.data).includes('project-1'));
+  assert.match(f.statuses.at(-1), /Восстановление через пароль администратора включено/);
+  assert.ok(await f.login('fresh-test-economy-password'));
+  assert.ok(await f.login([...server.records.values()][0], 'admin'));
+  await assert.rejects(f.login(PASSWORD));
+  const shared = await setup(); shared.api.unlockEcon(() => {});
+  assert.ok(!modal(shared.body).textContent.includes('Удалить старую экономику'));
+});
+
+test('failed cleanup cannot show a new recovery code or open an empty economy', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch }), before = f.files.get(PATH);
+  resetDisk(f); await f.api.lockEcon();
+  f.disk.remove = async () => { throw Error('Диск заблокировал удаление (423)'); };
+  f.api.setupEcon(() => assert.fail('must stay closed'), true); fillReset(f.body);
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /423/);
+  assert.equal(f.files.get(PATH), before); assert.equal(f.api.econ.session, null);
+  assert.ok(!all(modal(f.body)).some(n => n.className === 'pp-recovery'));
+});
+
+test('after reset, an interrupted initial upload can be completed using admin recovery', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  resetDisk(f); await f.api.lockEcon();
+  f.disk.beforeWrite = async () => { throw Error('offline'); };
+  f.api.setupEcon(() => assert.fail('save was not confirmed'), true); fillReset(f.body); await submit(f.body);
+  assert.match(modal(f.body).textContent, /черновик сохранён/);
+  assert.equal(f.files.has(PATH), false); assert.equal(f.api.econ.session, null);
+  find(f.body, 'button', 'Отмена').events.click();
+  f.disk.beforeWrite = null;
+  let opened = 0;
+  f.api.restoreEconWithAdmin(() => opened++);
+  const inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = 'synthetic-admin-password'; inputs[1].value = inputs[2].value = 'confirmed-new-economy-password';
+  await submit(f.body);
+  assert.equal(opened, 1);
+  assert.ok(await f.login('confirmed-new-economy-password'));
+  assert.ok(!JSON.stringify(f.api.econ.session.data).includes('project-1'));
+});
+
+test('reset is reachable from failed legacy recovery; cancel does not remove any file', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch }), before = f.files.get(PATH);
+  resetDisk(f); await f.api.lockEcon(); f.api.restoreEconWithAdmin(() => {});
+  find(f.body, 'button', 'Удалить старую экономику и создать новую').events.click();
+  assert.match(modal(f.body).textContent, /Начать новую экономику/);
+  find(f.body, 'button', 'Отмена').events.click();
+  assert.equal(f.files.get(PATH), before); assert.equal(server.calls.length, 0);
+  assert.equal(modals(f.body).length, 0);
+});
+
+test('locking while admin confirmation is pending cancels reset before deletion', async () => {
+  const server = recoveryServer(), entered = deferred(), release = deferred();
+  const f = await setup({ owner: true, fetch: async (...args) => { entered.resolve(); await release.promise; return server.fetch(...args); } });
+  resetDisk(f); await f.api.lockEcon(); const before = f.files.get(PATH);
+  f.api.setupEcon(() => assert.fail('must stay locked'), true); fillReset(f.body);
+  const submitting = submit(f.body); await entered.promise;
+  const locking = f.api.lockEcon(); release.resolve(); await submitting; await locking;
+  assert.equal(f.files.get(PATH), before);
+  assert.equal(f.calls.filter(([op]) => op === 'remove').length, 0);
+  assert.equal(f.api.econ.session, null);
+});
+
 test('owner enables admin recovery and restores with new password; shared page hides both actions', async () => {
   const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
   const action = all(f.api.economyView()).find(n => n.tag === 'button' && n.textContent === 'Включить восстановление через пароль администратора');

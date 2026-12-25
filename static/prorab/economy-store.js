@@ -95,6 +95,51 @@
       this.vault = vault; this.data = E.empty(); this.rev = 0;
       await this.edit(() => {});
     }
+    async discardForNew() {
+      // Called only by the explicit owner reset form, after admin authentication
+      // and preparation of a NEW vault with its own enrolled recovery slot.
+      if (this.vault || this.closed || this.saving || this.editing || this.changingCode) throw new Error('Сначала закройте экономику.');
+      this.changingCode = true;
+      const work = this.discardClosedFiles();
+      this.recovering = work;
+      try { return await work; }
+      finally { this.changingCode = false; this.recovering = null; }
+    }
+    async discardClosedFiles() {
+      const base = 'economy.prorab.json';
+      if (typeof this.path !== 'string' || !this.path.startsWith('/') || !this.path.endsWith('/' + base) || this.path.split('/').some(s => s === '.' || s === '..')) throw new Error('Недопустимый путь экономики.');
+      const directory = this.path.slice(0, -base.length - 1);
+      if (!directory) throw new Error('Для экономики нужна отдельная папка.');
+      const backup = /^economy\.prorab\.json\.recovery-backup-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/;
+      const owned = item => item && (item.name === base || backup.test(item.name));
+      const items = (await this.disk.list(directory) || []).filter(owned);
+      if (items.some(item => item.type !== 'file')) throw new Error('Вместо файла экономики найдена папка. Автоматический сброс остановлен.');
+      const original = await this.disk.getText(this.path);
+      const local = this.storage.get(this.draftKey), recovery = this.storage.get(this.recoveryKey);
+      let removed = 0;
+      // Trash only exact economy filenames, never the directory itself or paths
+      // supplied by the listing. A failed cleanup leaves the active file until last.
+      for (const item of items.filter(item => backup.test(item.name))) {
+        const path = directory + '/' + item.name;
+        await this.disk.remove(path);
+        if (await this.disk.getText(path) !== null) throw new Error('Диск ещё не подтвердил удаление старой копии. Повторите сброс позже.');
+        removed++;
+      }
+      const remaining = (await this.disk.list(directory) || []).filter(owned);
+      if (remaining.some(item => item.name !== base || item.type !== 'file') || await this.disk.getText(this.path) !== original) throw new Error('Файлы экономики изменились во время сброса. Закройте другие вкладки и повторите.');
+      if (this.storage.get(this.draftKey) !== local || this.storage.get(this.recoveryKey) !== recovery) throw new Error('Черновик экономики изменился во время сброса. Повторите после закрытия других вкладок.');
+      // Clear only this account/path's old encrypted drafts before deleting the
+      // active file, so an interrupted reset cannot upload the forgotten vault again.
+      this.checkedStore(this.draftKey, null);
+      this.checkedStore(this.recoveryKey, null);
+      if (original !== null) {
+        await this.disk.remove(this.path);
+        if (await this.disk.getText(this.path) !== null) throw new Error('Диск ещё не подтвердил удаление старой экономики. Новая не создана; повторите позже.');
+        removed++;
+      }
+      if ((await this.disk.list(directory) || []).some(owned)) throw new Error('В папке снова появились файлы экономики. Новая экономика не создана; повторите после закрытия других вкладок.');
+      return { removed };
+    }
     edit(change) {
       try {
         if (this.changingCode) throw new Error('Дождитесь завершения смены кода.');

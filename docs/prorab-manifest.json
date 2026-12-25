@@ -1,10 +1,10 @@
 {
-  "base_commit": "0fcf6914746defb60d717f93e2a9ab8592364649",
+  "base_commit": "05485a0520d511a5b95f094c536a1808e355d0f4",
   "files": [
     {
       "path": "app.py",
-      "sha256": "59aaf8a56f9ba5c68806b456f392c52c1dcb8639c2a32cc6babce2f6dd4642a0",
-      "base_sha256": "2a7fe969783d2bb88f967eb251db6ba3a9fd30153320f3568c7d16f652e97699"
+      "sha256": "a43fd97057ee552080daff1d2fdcf11577a586cd8b2ee83c25e2cee7d3d9014b",
+      "base_sha256": "59aaf8a56f9ba5c68806b456f392c52c1dcb8639c2a32cc6babce2f6dd4642a0"
     },
     {
       "path": "industrial_outreach.py",
@@ -38,8 +38,8 @@
     },
     {
       "path": "static/prorab/app.js",
-      "sha256": "356b1a98930bdbbecd6066148f704b9e847b20727c08e5acd5898b60be67d8bb",
-      "base_sha256": "b8e24be18c9a4938458d165691e4566a1dac89fbd72d0297217d5e3cf5cd86d3"
+      "sha256": "661bc25324a3d54804de308d402bc2e64efbaaae2a8ce0fd8bad5b6c938d649d",
+      "base_sha256": "356b1a98930bdbbecd6066148f704b9e847b20727c08e5acd5898b60be67d8bb"
     },
     {
       "path": "static/prorab/catalog.js",
@@ -78,8 +78,8 @@
     },
     {
       "path": "static/prorab/economy-store.js",
-      "sha256": "78c2da4a1adde8d7ab31fb0cc769b8fae0934028330adf6f7529a4f9cecb9696",
-      "base_sha256": "c38bc1b5001aa6caa71e04e194dd600ae7ea50dee5bb0a152872d6a24bd5d075"
+      "sha256": "81b86bc5981eb3ae8a9273208aa47066b37e201c197a7762b949f8b97015c429",
+      "base_sha256": "78c2da4a1adde8d7ab31fb0cc769b8fae0934028330adf6f7529a4f9cecb9696"
     },
     {
       "path": "static/prorab/economy.js",
@@ -164,7 +164,7 @@
     {
       "path": "static/prorab/vault.js",
       "sha256": "e0f1140482fd6855aac0a2129fe9e05cd8bd52839b91a72a54dd78cf42e72803",
-      "base_sha256": "8df32ad30c851ffd510545efc1e0a06299f7615c8a811700d6d46a8dbaf7c097"
+      "base_sha256": "e0f1140482fd6855aac0a2129fe9e05cd8bd52839b91a72a54dd78cf42e72803"
     },
     {
       "path": "static/prorab/vendor/PDFJS-LICENSE.txt",
@@ -309,12 +309,12 @@
     {
       "path": "prorab_economy_recovery.py",
       "sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2",
-      "base_sha256": null
+      "base_sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2"
     },
     {
       "path": "requirements.txt",
       "sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742",
-      "base_sha256": "6837e356e36bdb0af49809222337170d1319e1cc6f05b0e88346f005eb53cdac"
+      "base_sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742"
     }
   ]
 }
