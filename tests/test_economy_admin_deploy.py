@@ -16,6 +16,20 @@ D = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(D)
 
 
+SOURCE = None
+
+
+@pytest.fixture(autouse=True)
+def pinned_v26_source(tmp_path, monkeypatch):
+    release = tmp_path / 'v26-source'
+    assets = release / 'static/prorab'
+    assets.mkdir(parents=True)
+    for name in D.RELEASE:
+        (assets / name).write_bytes(subprocess.check_output(['git', 'show', '05485a0520d511a5b95f094c536a1808e355d0f4:static/prorab/' + name], cwd=ROOT))
+    (release / D.MODULE).write_bytes(subprocess.check_output(['git', 'show', '05485a0520d511a5b95f094c536a1808e355d0f4:' + D.MODULE], cwd=ROOT))
+    monkeypatch.setitem(globals(), 'SOURCE', release)
+
+
 @pytest.fixture
 def hosting(tmp_path, monkeypatch):
     prod = tmp_path / 'metalcarcase-production'
@@ -47,9 +61,9 @@ def snapshot(prod, web):
 def test_v26_deploy_backup_and_idempotence_keep_live_changes(hosting):
     prod, web = hosting
     before = snapshot(prod, web)
-    assert D.deploy(ROOT, prod, web) is None
+    assert D.deploy(SOURCE, prod, web) is None
     assert snapshot(prod, web) == before
-    backup = D.deploy(ROOT, prod, web, apply=True)
+    backup = D.deploy(SOURCE, prod, web, apply=True)
     assert backup.stat().st_mode & 0o777 == 0o700
     assert (prod / 'app.py').read_bytes() == D.patch_app(before[prod / 'app.py'])
     assert 'MK32 must survive' in (prod / 'app.py').read_text()
@@ -65,7 +79,7 @@ def test_v26_deploy_backup_and_idempotence_keep_live_changes(hosting):
             assert path.read_bytes() == data
     with sqlite3.connect(backup / 'site.sqlite3') as db:
         assert db.execute('SELECT message FROM kept').fetchone()[0] == 'keep existing data'
-    assert D.deploy(ROOT, prod, web, apply=True) is None
+    assert D.deploy(SOURCE, prod, web, apply=True) is None
 
 
 @pytest.mark.parametrize('modified', ['static/prorab/app.js', 'static/prorab/vault.js', 'app.py', 'prorab_economy_recovery.py'])
@@ -74,7 +88,7 @@ def test_unknown_version_is_refused_without_mutation(hosting, modified):
     (prod / modified).write_text('unexpected version')
     before = snapshot(prod, web)
     with pytest.raises(RuntimeError):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
     assert not list(prod.parent.glob('economy-admin-recovery-*'))
 
@@ -96,7 +110,7 @@ def test_failed_checks_or_partial_install_restore_originals_and_remove_new_modul
     else:
         monkeypatch.setattr(D, 'verify_live' if kind == 'live' else 'validate_application', failed)
     with pytest.raises(RuntimeError, match='simulated failure'):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
     assert not (prod / D.MODULE).exists()
 
@@ -106,7 +120,7 @@ def test_dependency_failure_does_not_change_live_files(hosting, monkeypatch):
     before = snapshot(prod, web)
     monkeypatch.setattr(D.importlib.metadata, 'version', lambda _: 'unreviewed-version')
     with pytest.raises(RuntimeError, match='dependency'):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
 
 
