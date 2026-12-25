@@ -1,10 +1,10 @@
 {
-  "base_commit": "40697b3cb8d66b0761da30ada4d84be4442f4fdc",
+  "base_commit": "ed4834dda3e536628bd1600ee689567d3dbb89e0",
   "files": [
     {
       "path": "app.py",
-      "sha256": "e69a4db3ca7d2e48ee21a7888b90fe70611e8c04a53751a377d4cb0d378b0681",
-      "base_sha256": "a43fd97057ee552080daff1d2fdcf11577a586cd8b2ee83c25e2cee7d3d9014b"
+      "sha256": "4995ff5bb9bfb7f29a6c46ddae6f8b7a46115e6098f529834437ec62deeb1277",
+      "base_sha256": "e69a4db3ca7d2e48ee21a7888b90fe70611e8c04a53751a377d4cb0d378b0681"
     },
     {
       "path": "industrial_outreach.py",
@@ -62,14 +62,24 @@
       "base_sha256": "d3be9912dfa72fbb5b3316c024db51dc96670cf69f550599c8ed603771ba8a69"
     },
     {
-      "path": "static/prorab/cursor.css",
-      "sha256": "96af131356fdf939b45f8017d8744a34dc6b59c6a251144f41c89f2a004a949b",
+      "path": "static/prorab/cursor-cat.LICENSE.txt",
+      "sha256": "229fc5df67862c6ab8a0324d857ead82095b01d633ee8854c586c3dff7e178f9",
       "base_sha256": null
     },
     {
-      "path": "static/prorab/cursor.js",
-      "sha256": "88bece101b3463d1aa333a8f5369767c9c7c8aa2005ce139478693efc430d777",
+      "path": "static/prorab/cursor-cat.js",
+      "sha256": "6c738489df35eb5308ec4c016dc62f5a221e6dc6bb76161f06ee2151d81e0b50",
       "base_sha256": null
+    },
+    {
+      "path": "static/prorab/cursor.css",
+      "sha256": "9fa58d68164d4dde22169689140cbc30be88518c0107af5fa2aad777302f3e4c",
+      "base_sha256": "96af131356fdf939b45f8017d8744a34dc6b59c6a251144f41c89f2a004a949b"
+    },
+    {
+      "path": "static/prorab/cursor.js",
+      "sha256": "32c1becb72d8fa70885f929f0ab653892c5cd793240727cee37f937bcefe7ab3",
+      "base_sha256": "88bece101b3463d1aa333a8f5369767c9c7c8aa2005ce139478693efc430d777"
     },
     {
       "path": "static/prorab/diagnostics.js",
@@ -318,8 +328,8 @@
     },
     {
       "path": "templates/prorab.html",
-      "sha256": "8c970c937a98dfc9b19976e06577d56b515732f95bae6636d14750a17a4f71a5",
-      "base_sha256": "048f231a181d260fd047d6ed1d9c6ecb53a2fdcfb242774fa782d40bcdfbdbdd"
+      "sha256": "384f8cb7a848536c93d8a071e64a6271a394b0fe2d92fc6e855966c32bf8bb5a",
+      "base_sha256": "8c970c937a98dfc9b19976e06577d56b515732f95bae6636d14750a17a4f71a5"
     },
     {
       "path": "yandex_park_routes.py",
