@@ -1,0 +1,150 @@
+// Real app.js dialogs + real crypto/persistence, only DOM and Yandex Disk are fake.
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+const { fixture, deferred, PASSWORD, PATH } = require('./helpers/economy-fixture.cjs');
+class Node {
+  constructor(tag) { this.tag = tag; this.nodeType = 1; this.children = []; this.events = {}; this.dataset = {}; this.style = {}; this.value = ''; this.checked = false; this.disabled = false; this.classList = { add() {}, remove() {} }; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  addEventListener(type, fn) { this.events[type] = fn; }
+  setAttribute(k, v) { this[k] = v; }
+  focus() {}
+  remove() { this.removed = true; }
+  get textContent() { return this.children.map((c) => c.nodeType ? c.textContent : c).join(''); }
+  set textContent(text) { this.children = [text]; }
+  querySelector() { return null; }
+}
+const all = (n) => [n, ...n.children.filter((c) => c.nodeType).flatMap(all)];
+const modals = (body) => body.children.filter((x) => !x.removed && x.className === 'pp-modal');
+const modal = (body) => modals(body).at(-1);
+const submit = (body) => all(modal(body)).find((n) => n.tag === 'form').events.submit({ preventDefault() {} });
+const find = (body, tag, text) => all(modal(body)).find((n) => n.tag === tag && (!text || n.textContent === text));
+
+async function setup() {
+  const f = await fixture(), app = new Node('main'), body = new Node('body');
+  const values = new Map(), copied = [], statuses = [];
+  const localStorage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k), key: (i) => [...values.keys()][i], get length() { return values.size; } };
+  const window = { addEventListener() {}, open() {}, innerWidth: 390, innerHeight: 844, statuses };
+  for (const [name, file] of Object.entries({ ProrabSync: 'sync', ProrabModel: 'model', ProrabPersistence: 'persistence', ProrabOffice: 'office', ProrabTemplates: 'templates', ProrabVault: 'vault', ProrabEconomy: 'economy', ProrabEconomyStore: 'economy-store', ProrabFixation: 'fixation', ProrabFixationStore: 'fixation-store', ProrabId: 'id', ProrabDocumentStore: 'document-store', ProrabGrid: 'grid', ProrabShapes: 'shapes', ProrabDxf: 'dxf', ProrabComposition: 'composition' })) window[name] = require('../../static/prorab/' + file + '.js');
+  window.PRORAB_WORK_TEMPLATES = require('../../static/prorab/work-templates.js');
+  const navigator = { clipboard: { async writeText(text) { copied.push(text); } } };
+  const ctx = { window, TextEncoder, TextDecoder,
+    document: { body, createElement: (t) => new Node(t), getElementById: () => app, querySelector: (sel) => sel === '.pp-modal' ? modal(body) : null, querySelectorAll: (sel) => sel === '.pp-modal[data-econ]' ? modals(body).filter((m) => m.dataset.econ) : [], addEventListener() {} },
+    navigator, location: {}, history: {}, localStorage, setTimeout: () => 1, setInterval: () => 1, clearTimeout() {}, clearInterval() {}, queueMicrotask, URLSearchParams, Blob, URL, console,
+    prompt: () => null, confirm: () => true, alert() {} };
+  for (const name of ['schema', 'disk']) vm.runInNewContext(fs.readFileSync('static/prorab/' + name + '.js', 'utf8'), ctx);
+  let source = fs.readFileSync('static/prorab/app.js', 'utf8');
+  source = source.replace(/  start\(\);\s*\}\)\(\);\s*$/, `
+    render = () => {}; setStatus = (text) => window.statuses.push(text);
+    window.review = { newEconRecovery, unlockEcon, newEconCode, economyView, lockEcon, econ,
+      attach(s) { econ.session = s; disk = s.disk; store = s.storage; },
+      detach() { econ.session = null; } };
+  })();`);
+  vm.runInNewContext(source, ctx);
+  window.review.attach(f.session);
+  return { ...f, api: window.review, body, navigator, copied, statuses };
+}
+
+test('economy toolbar and confirmation dialog: required current password, no write on failure', async () => {
+  const f = await setup(), view = f.api.economyView();
+  const action = all(view).find((n) => n.tag === 'button' && n.textContent === 'Новый код восстановления');
+  assert.ok(action);
+  action.events.click();
+  assert.match(modal(f.body).textContent, /Пароль от Яндекса здесь не нужен/);
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Введите действующий код/);
+  const input = find(f.body, 'input');
+  assert.equal(input.type, 'password'); assert.equal(input.autocomplete, 'current-password');
+  input.value = 'wrong-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Неверный код/);
+  assert.equal(input.value, '');
+  assert.equal(f.calls.filter(([a]) => a === 'write').length, 0);
+  assert.equal(all(modal(f.body)).some((n) => n.className === 'pp-recovery'), false);
+});
+
+test('waits for confirmation, rejects double submit, shows/copies once, requires acknowledgement', async () => {
+  const f = await setup(), entered = deferred(), release = deferred();
+  f.disk.beforeWrite = async (path) => { if (path === PATH) { entered.resolve(); await release.promise; } };
+  f.api.newEconRecovery(); find(f.body, 'input').value = PASSWORD;
+  const sending = submit(f.body);
+  await entered.promise;
+  const oldDialog = modal(f.body);
+  assert.equal(all(oldDialog).find((n) => n.type === 'submit').disabled, true);
+  assert.equal(find(f.body, 'input').value, '');
+  assert.equal(all(oldDialog).some((n) => n.className === 'pp-recovery'), false);
+  await submit(f.body); // ignored while waiting
+  release.resolve(); await sending;
+  assert.equal(oldDialog.removed, true);
+  const secretNode = all(modal(f.body)).find((n) => n.className === 'pp-recovery');
+  const secret = secretNode.textContent;
+  assert.match(secret, /^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}$/);
+  await find(f.body, 'button', 'Копировать').events.click();
+  assert.deepEqual(f.copied, [secret]);
+  assert.match(modal(f.body).textContent, /скопирован/);
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Отметьте/);
+  find(f.body, 'input').checked = true;
+  await submit(f.body);
+  assert.equal(modals(f.body).length, 0);
+  assert.equal(secretNode.textContent, '');
+  assert.ok(!f.statuses.join(' ').includes(secret));
+  assert.ok(await f.login(secret, true));
+  await assert.rejects(f.login(f.recovery, true), /не подходит/);
+  f.api.newEconRecovery();
+  assert.equal(all(modal(f.body)).some((n) => n.className === 'pp-recovery'), false);
+  assert.equal(f.calls.filter(([a, p]) => a === 'write' && p === PATH).length, 1);
+});
+
+test('clipboard denial is visible and allows manual copying', async () => {
+  const f = await setup();
+  f.api.newEconRecovery(); find(f.body, 'input').value = PASSWORD; await submit(f.body);
+  f.navigator.clipboard.writeText = async () => { throw Error('denied'); };
+  await find(f.body, 'button', 'Копировать').events.click();
+  assert.match(modal(f.body).textContent, /скопируйте вручную/);
+});
+
+test('failed save keeps dialog open and old recovery usable without revealing the new one', async () => {
+  const f = await setup();
+  f.disk.beforeWrite = async (path) => { if (path === PATH) throw Error('offline'); };
+  f.api.newEconRecovery(); find(f.body, 'input').value = PASSWORD; await submit(f.body);
+  assert.match(modal(f.body).textContent, /не подтвердил/);
+  assert.equal(all(modal(f.body)).some((n) => n.className === 'pp-recovery'), false);
+  assert.equal(f.api.econ.operation, null);
+  assert.ok(await f.login(f.recovery, true));
+});
+
+test('locking during save does not reopen a secret dialog after the lock', async () => {
+  const f = await setup(), entered = deferred(), release = deferred();
+  f.disk.beforeWrite = async (path) => { if (path === PATH) { entered.resolve(); await release.promise; } };
+  f.api.newEconRecovery(); find(f.body, 'input').value = PASSWORD;
+  const submitting = submit(f.body); await entered.promise;
+  const locking = f.api.lockEcon('Экономика закрыта');
+  assert.equal(modals(f.body).length, 0);
+  release.resolve(); await submitting; await locking;
+  assert.equal(modals(f.body).length, 0);
+  assert.equal(f.api.econ.session, null);
+  assert.ok(await f.login(PASSWORD));
+});
+
+test('real login dialogs: password login, new recovery login, required password reset', async () => {
+  const f = await setup();
+  const { recovery } = await f.session.newRecovery(PASSWORD);
+  f.api.detach(); let opened = 0;
+  f.api.unlockEcon(() => { opened++; });
+  find(f.body, 'input').value = PASSWORD; await submit(f.body);
+  assert.equal(opened, 1);
+  await f.api.lockEcon();
+  f.api.unlockEcon(() => { opened++; });
+  find(f.body, 'button', 'Забыли код? Ввести код восстановления').events.click();
+  find(f.body, 'input').value = f.recovery; await submit(f.body);
+  assert.match(modal(f.body).textContent, /не подходит/);
+  find(f.body, 'input').value = recovery; await submit(f.body);
+  assert.match(modal(f.body).textContent, /Вход по коду восстановления/);
+  assert.equal(opened, 1);
+  for (const input of all(modal(f.body)).filter((n) => n.tag === 'input')) input.value = 'changed-after-recovery';
+  await submit(f.body);
+  assert.equal(opened, 2);
+  assert.ok(await f.login('changed-after-recovery'));
+  assert.ok(await f.login(recovery, true));
+});
