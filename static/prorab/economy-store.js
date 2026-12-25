@@ -78,7 +78,8 @@
       const file = parse(change ? change.before : (local || remote));
       // Authenticate with the current cloud slots, so an old local draft cannot
       // re-enable a recovery code which was replaced in another session.
-      const vault = await V.unlock(change ? file : (remote ? JSON.parse(remote) : file), secret, recovery);
+      const current = change ? file : (remote ? JSON.parse(remote) : file);
+      const vault = recovery === 'admin' ? await V.unlockAdmin(current, secret) : await V.unlock(current, secret, recovery);
       const data = await V.open(vault, file);
       E.validate(data);
       if (change) {
@@ -192,6 +193,39 @@
       } finally { this.changingCode = false; }
     }
     newRecovery(password) {
+      return this.startAccessChange(() => this.replaceAccess(
+        (file) => V.unlock(file, password, false),
+        async (next) => ({ recovery: await V.newRecovery(next) })
+      ));
+    }
+    enableAdminRecovery(enroll) {
+      return this.startAccessChange(() => this.replaceAccess(
+        (file) => this.copyOpenVault(file),
+        async (next) => {
+          const value = await enroll();
+          await V.addAdmin(next, value.id, value.secret);
+          return { adminId: value.id };
+        }
+      ));
+    }
+    resetCodeAfterAdmin(code) {
+      return this.startAccessChange(() => this.replaceAccess(
+        (file) => this.copyOpenVault(file),
+        async (next) => { await V.changeCode(next, code); return {}; }
+      ));
+    }
+    copyOpenVault(file) {
+      this.active();
+      return { header: header(file), raw: new Uint8Array(this.vault.raw), key: this.vault.key };
+    }
+    async adminRecoveryId() {
+      const change = this.recoveryChange();
+      const text = change ? change.before : ((await this.disk.getText(this.path)) || this.pending());
+      const id = text && V.adminId(parse(text));
+      if (!id) throw new Error('Восстановление через администратора для этого файла заранее не настроено. Нужен прежний код экономики или код восстановления. Старый файл сохранён.');
+      return id;
+    }
+    startAccessChange(run) {
       try {
         this.active();
         if (this.changingCode) throw new Error('Дождитесь завершения смены кода.');
@@ -200,12 +234,12 @@
       // Lock synchronously. Previously accepted edits and uploads may finish;
       // new edits/autosaves/password changes cannot race this transaction.
       this.changingCode = true;
-      const work = this.replaceRecovery(password);
+      const work = run();
       this.recovering = work;
       work.finally(() => { this.changingCode = false; this.recovering = null; }).catch(() => {});
       return work;
     }
-    async replaceRecovery(password) {
+    async replaceAccess(authorize, mutate) {
       let verified, change, next;
       try {
         if (this.saving) await this.saving;
@@ -214,9 +248,7 @@
         const original = await this.disk.getText(this.path);
         if (original === null) throw new Error('Сначала сохраните экономику на Диске, затем повторите выпуск кода восстановления.');
         const file = parse(original);
-        // Always the current economy password, including after a recovery login.
-        verified = await V.unlock(file, password, false);
-        password = null;
+        verified = await authorize(file);
         const cloud = await V.open(verified, file);
         E.validate(cloud);
         // Also check that the local data belongs to this vault before merging.
@@ -226,7 +258,7 @@
         const rev = Math.max(this.rev, file.rev) + 1;
         const before = JSON.stringify(await V.seal(verified, data, rev));
         next = { ...verified, header: clone(verified.header) };
-        const recovery = await V.newRecovery(next);
+        const result = await mutate(next);
         const after = JSON.stringify(await V.seal(next, data, rev + 1));
         this.checkedStore(this.draftKey, before);
         const backupPath = this.path + '.recovery-backup-' + globalThis.crypto.randomUUID() + '.json';
@@ -246,7 +278,7 @@
         this.vault.raw.fill(0);
         this.vault = next; this.data = data; this.rev = rev + 1;
         verified = null; // its raw key now belongs to this.vault
-        return { recovery, backupPath };
+        return { ...result, backupPath };
       } catch (e) {
         if (change) {
           try { await this.restoreRecoveryChange(change); }
@@ -256,7 +288,6 @@
         }
         throw e;
       } finally {
-        password = null;
         if (verified) verified.raw.fill(0);
       }
     }

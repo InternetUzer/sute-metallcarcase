@@ -32,6 +32,7 @@ from enquiry_fields import GROUPS, LABELS, parse_parameters
 import industrial_outreach
 from prorab_transfer import register_transfer
 from prorab_anchor import APP_PATHS as ANCHOR_APP_PATHS, register_anchor
+from prorab_economy_recovery import register_economy_recovery
 
 ROOT = Path(__file__).resolve().parent
 
@@ -39,7 +40,7 @@ ROOT = Path(__file__).resolve().parent
 PRORAB_CONNECT = 'https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.storage.yandex.net https://*.dst.yandex.net'
 # Место объекта для погоды по адресу — те же сервисы, что в приложении (OpenStreetMap и Open-Meteo)
 PRORAB_GEO = 'https://nominatim.openstreetmap.org https://geocoding-api.open-meteo.com'
-PRORAB_VERSION = '25'
+PRORAB_VERSION = '26'
 PRORAB_DEFAULT_ROOT = '/Диск Прораб+'
 # Прежнее имя по умолчанию. Сами папки сервер не удаляет и не переносит.
 PRORAB_OLD_ROOT_RE = re.compile(r'/прораб\s*\+(?:\s+\(\d+\))?', re.IGNORECASE)
@@ -686,6 +687,7 @@ def create_app(test_config=None):
 
     register_transfer(app, limited)
     register_anchor(app, limited)
+    register_economy_recovery(app, protected, limited, db)
 
     @app.post('/admin/prorab/root')
     @protected(admin=True)

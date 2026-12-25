@@ -2696,24 +2696,49 @@
   function setupEcon(then) {
     const code = h('input', { type: 'password', autocomplete: 'new-password' });
     const again = h('input', { type: 'password', autocomplete: 'new-password' });
+    const adminPassword = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const d = asyncDialog('💼 Экономика: новый код', h('div', null,
       h('p', null, 'Экономика будет лежать в отдельной папке «' + econDir() + '» в корне вашего Диска. Не открывайте к ней общий доступ. Зашифрованный черновик также хранится на этом компьютере до отправки.'),
       h('p', null, 'Данные шифруются в браузере, код никуда не отправляется. Используйте длинный уникальный код — лучше случайный пароль от 12 знаков или несколько случайных слов. Простой цифровой код можно подобрать.'),
       field('Код (не короче ' + V.MIN_CODE + ' знаков)', code), field('Код ещё раз', again),
+      ROOT_SAVE ? field('Пароль входа в админку — для настройки восстановления', adminPassword) : null,
+      ROOT_SAVE ? h('p', { class: 'pp-muted' }, 'Если забудете оба кода, сможете восстановить доступ через пароль администратора. Запасной секрет будет храниться на сервере в зашифрованном виде.') : null,
       h('p', { class: 'pp-muted' }, 'Не используйте пароль от Яндекса. Код лучше хранить там же, где пароли.')), async () => {
       if (code.value !== again.value) bad('Коды не совпадают');
-      const { vault, recovery } = await V.create(code.value);
+      if (econ.operation) bad('Дождитесь завершения текущей операции.');
       await disk.mkdir(econDir());
       if (await disk.getText(econFile()) !== null) bad('Экономика уже создана на другом компьютере — обновите страницу и войдите кодом.');
       const session = new ES.Session(disk, store, econFile());
       if (session.pending()) bad('В этом браузере уже есть черновик экономики. Закройте окно и войдите своим кодом.');
-      await session.initialize(vault);
-      econ.session = session; econ.exists = true; econ.opening = false;
-      code.value = ''; again.value = '';
-      saveEcon();
+      let nextCode = code.value, confirmation = adminPassword.value;
+      code.value = ''; again.value = ''; adminPassword.value = '';
+      econ.operation = (async () => {
+        let vault;
+        try {
+          const created = await V.create(nextCode);
+          vault = created.vault;
+          if (ROOT_SAVE) {
+            const access = await adminRecoveryRequest('enroll', confirmation, crypto.randomUUID());
+            await V.addAdmin(vault, access.id, access.secret);
+          }
+          await session.initialize(vault);
+          await session.sync();
+          if (econ.closing) { await session.close(); return null; }
+          econ.session = session; econ.exists = true; econ.opening = false;
+          return created.recovery;
+        } catch (e) {
+          await session.close();
+          if (vault) vault.raw.fill(0);
+          if (session.pending()) e.message += ' Зашифрованный черновик сохранён. Закройте окно и откройте экономику снова с выбранным кодом.';
+          throw e;
+        } finally { nextCode = ''; confirmation = ''; }
+      })();
+      let recovery;
+      try { recovery = await econ.operation; } finally { econ.operation = null; }
+      if (!recovery || econ.closing || econ.session !== session) return;
       econActivity();
       showRecovery(recovery, then);
-    }, { okText: 'Создать', busyText: 'Шифрую…', onClose: cancelEconOpen });
+    }, { okText: 'Создать', busyText: 'Шифрую…', onClose: () => { code.value = ''; again.value = ''; adminPassword.value = ''; cancelEconOpen(); } });
     d.dataset.econ = '1';
   }
 
@@ -2722,7 +2747,7 @@
     const secret = h('p', { class: 'pp-recovery' }, recovery);
     const copied = h('p', { class: 'pp-muted', role: 'status', 'aria-live': 'polite' });
     const d = asyncDialog('🔑 Код восстановления', h('div', null,
-      h('p', null, 'Если забудете код, войти можно только этим кодом восстановления. Сбросить код иначе нельзя — так устроена защита.'),
+      h('p', null, 'Этот код позволяет вернуть доступ к экономике. Дополнительно можно использовать пароль администратора, если такой способ восстановления был настроен заранее.'),
       secret,
       h('div', { class: 'pp-row' }, button('Копировать', async () => {
         try { await navigator.clipboard.writeText(recovery); copied.textContent = 'Код восстановления скопирован'; }
@@ -2747,7 +2772,8 @@
     } }, 'Забыли код? Ввести код восстановления');
     const d = asyncDialog('💼 Экономика', h('div', null,
       h('p', { class: 'pp-muted' }, 'Суммы договоров, бюджет, маржа и поступления — только для собственника.'),
-      h('label', { class: 'pp-field' }, label, code), toggle), async () => {
+      h('label', { class: 'pp-field' }, label, code), toggle,
+      ROOT_SAVE ? button('Восстановить через пароль администратора', () => { code.value = ''; d.remove(); restoreEconWithAdmin(then); }) : null), async () => {
       const session = new ES.Session(disk, store, econFile());
       if (!await session.unlock(code.value, recovery)) { econ.exists = false; bad('Экономика ещё не создана. Закройте окно и откройте «Экономику» снова.'); }
       econ.session = session; econ.exists = true; econ.opening = false;
@@ -2800,6 +2826,87 @@
       setStatus('Новый код восстановления сохранён на Диске. Резервная копия: ' + result.backupPath);
       showRecovery(result.recovery);
     }, { okText: 'Выпустить новый код', busyText: 'Проверяю пароль, копию и запись на Диске…', onClose: () => { password.value = ''; } });
+    d.dataset.econ = '1';
+  }
+
+  async function adminRecoveryRequest(action, password, id) {
+    if (!ROOT_SAVE || !accountId) bad('Откройте «Прораб+» из админ-панели и войдите в свой Яндекс Диск.');
+    if (!password) bad('Введите действующий пароль входа в админ-панель.');
+    if (!['enroll', 'recover'].includes(action)) bad('Неизвестная операция восстановления.');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch('/admin/prorab/economy-recovery/' + action, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal,
+        body: new URLSearchParams({ password, id, account: String(accountId), csrf_token: app.dataset.csrf || '' }),
+      });
+      const value = await response.json().catch(() => null);
+      if (!response.ok || !value || value.ok !== true) {
+        bad(value && value.error || (response.status === 429 ? 'Слишком много попыток. Повторите через 5 минут.' : 'Запасной доступ не подтверждён. Проверьте вход в админку и повторите.'));
+      }
+      if (value.id !== id || !/^[A-Za-z0-9_-]{43}$/.test(value.secret)) bad('Сайт не подтвердил запасной доступ.');
+      return value;
+    } finally { clearTimeout(timer); password = ''; }
+  }
+
+  function enableEconAdminRecovery() {
+    const password = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    const d = asyncDialog('Восстановление через администратора', h('div', null,
+      h('p', null, 'Для уже открытой экономики создадим запасной доступ. Он позволит задать новый код после проверки пароля администратора, даже если оба кода экономики забыты.'),
+      field('Пароль входа в админ-панель', password),
+      h('p', { class: 'pp-muted' }, 'Запасной секрет хранится на сервере зашифрованным. Доступ к серверу и аккаунту администратора становится частью защиты экономики. Перед изменением файла на Диске создаётся резервная копия.')), async () => {
+      if (!econ.vault) bad('Сначала войдите в экономику действующим кодом.');
+      if (econ.operation) bad('Дождитесь завершения текущей операции.');
+      if (!password.value) bad('Введите пароль администратора.');
+      const session = econ.session;
+      let confirmation = password.value;
+      password.value = '';
+      clearTimeout(econ.timer); econ.timer = null;
+      econ.operation = session.enableAdminRecovery(async () => {
+        try { return await adminRecoveryRequest('enroll', confirmation, crypto.randomUUID()); }
+        finally { confirmation = ''; }
+      });
+      try { await econ.operation; } finally { confirmation = ''; econ.operation = null; }
+      if (econ.closing || econ.session !== session) return;
+      setStatus('Восстановление через пароль администратора включено и сохранено на Диске.');
+      render();
+    }, { okText: 'Включить восстановление', busyText: 'Проверяю пароль и сохраняю запасной доступ…', onClose: () => { password.value = ''; } });
+    d.dataset.econ = '1';
+  }
+
+  function restoreEconWithAdmin(then) {
+    const password = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    const code = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+    const again = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+    const d = asyncDialog('Восстановить доступ к экономике', h('div', null,
+      h('p', null, 'Этот способ работает, если восстановление через администратора было настроено до потери кодов. Для старого файла без запасного доступа прежние коды необходимы.'),
+      field('Пароль входа в админ-панель', password), field('Новый код экономики (от ' + V.MIN_CODE + ' знаков)', code), field('Новый код ещё раз', again)), async () => {
+      if (econ.operation) bad('Дождитесь завершения текущей операции.');
+      if (code.value !== again.value) bad('Коды не совпадают');
+      if (code.value.trim().length < V.MIN_CODE) bad('Новый код — не короче ' + V.MIN_CODE + ' знаков.');
+      if (!password.value) bad('Введите пароль администратора.');
+      const session = new ES.Session(disk, store, econFile());
+      let confirmation = password.value, nextCode = code.value;
+      password.value = ''; code.value = ''; again.value = '';
+      econ.operation = (async () => {
+        try {
+          const id = await session.adminRecoveryId();
+          const access = await adminRecoveryRequest('recover', confirmation, id);
+          confirmation = '';
+          await session.unlock(access.secret, 'admin');
+          if (session.pending()) await session.sync();
+          await session.resetCodeAfterAdmin(nextCode);
+          if (econ.closing) { await session.close(); return; }
+          econ.session = session; econ.exists = true; econ.opening = false;
+        } catch (e) { await session.close(); throw e; }
+        finally { confirmation = ''; nextCode = ''; }
+      })();
+      try { await econ.operation; } finally { econ.operation = null; }
+      if (econ.closing || econ.session !== session) return;
+      econActivity();
+      setStatus('Доступ восстановлен. Новый код экономики сохранён на Яндекс Диске.');
+      if (then) then();
+    }, { okText: 'Восстановить и сохранить новый код', busyText: 'Проверяю администратора и запись на Диске…', onClose: () => { password.value = ''; code.value = ''; again.value = ''; cancelEconOpen(); } });
     d.dataset.econ = '1';
   }
 
@@ -2856,6 +2963,9 @@
         h('p', { class: 'pp-muted' }, 'Все объекты. Договор, бюджет и поступления, внесённые здесь, видите только вы. Нажмите на объект, чтобы заполнить.' + (loading ? ' Загружаю объектов: ' + loading + '…' : '')),
         h('div', { class: 'pp-row pp-wrap' }, button('⬇ Excel', () => exportEconomy(list)), button('🔑 Сменить код', () => newEconCode()), button('Новый код восстановления', () => newEconRecovery()), button('🔒 Закрыть', () => lockEcon('Экономика закрыта'), 'pp-danger'))),
       h('p', { class: 'pp-muted' }, 'Зашифрованный файл: ', h('a', { href: D.webFolder(econDir()), target: '_blank', rel: 'noopener' }, econFile()), '. Папка отдельная; не открывайте к ней общий доступ.'),
+      ROOT_SAVE ? h('div', { class: 'pp-card' }, V.adminId(econ.vault.header)
+        ? h('p', null, '✓ Восстановление через пароль администратора включено.')
+        : button('Включить восстановление через пароль администратора', enableEconAdminRecovery)) : null,
       h('section', { class: 'pp-card pp-row pp-wrap pp-totals' },
         h('div', null, h('small', null, 'Договоры'), h('strong', null, moneyOr(t.contract))),
         h('div', null, h('small', null, 'Потрачено'), h('strong', null, moneyOr(t.spent))),
