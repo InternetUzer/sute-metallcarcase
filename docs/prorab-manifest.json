@@ -1,10 +1,10 @@
 {
-  "base_commit": "3ddb097aa310364703da821152c6086483ffc5c7",
+  "base_commit": "0fcf6914746defb60d717f93e2a9ab8592364649",
   "files": [
     {
       "path": "app.py",
-      "sha256": "2a7fe969783d2bb88f967eb251db6ba3a9fd30153320f3568c7d16f652e97699",
-      "base_sha256": "c90da8b1fc18ed13c0d4ac4e93c71ef3c8aa3ee5a955eb1f336b9837d584338e"
+      "sha256": "59aaf8a56f9ba5c68806b456f392c52c1dcb8639c2a32cc6babce2f6dd4642a0",
+      "base_sha256": "2a7fe969783d2bb88f967eb251db6ba3a9fd30153320f3568c7d16f652e97699"
     },
     {
       "path": "industrial_outreach.py",
@@ -38,8 +38,8 @@
     },
     {
       "path": "static/prorab/app.js",
-      "sha256": "b8e24be18c9a4938458d165691e4566a1dac89fbd72d0297217d5e3cf5cd86d3",
-      "base_sha256": "43b20d80813560973bae5599807bcc1c97200407b1b347939b567d35069da6a0"
+      "sha256": "356b1a98930bdbbecd6066148f704b9e847b20727c08e5acd5898b60be67d8bb",
+      "base_sha256": "b8e24be18c9a4938458d165691e4566a1dac89fbd72d0297217d5e3cf5cd86d3"
     },
     {
       "path": "static/prorab/catalog.js",
@@ -78,8 +78,8 @@
     },
     {
       "path": "static/prorab/economy-store.js",
-      "sha256": "c38bc1b5001aa6caa71e04e194dd600ae7ea50dee5bb0a152872d6a24bd5d075",
-      "base_sha256": "fb74e39a6eb3d501df652efb69a6441a9f3e8bf04354a140d5fcd1f5505fc116"
+      "sha256": "78c2da4a1adde8d7ab31fb0cc769b8fae0934028330adf6f7529a4f9cecb9696",
+      "base_sha256": "c38bc1b5001aa6caa71e04e194dd600ae7ea50dee5bb0a152872d6a24bd5d075"
     },
     {
       "path": "static/prorab/economy.js",
@@ -163,7 +163,7 @@
     },
     {
       "path": "static/prorab/vault.js",
-      "sha256": "8df32ad30c851ffd510545efc1e0a06299f7615c8a811700d6d46a8dbaf7c097",
+      "sha256": "e0f1140482fd6855aac0a2129fe9e05cd8bd52839b91a72a54dd78cf42e72803",
       "base_sha256": "8df32ad30c851ffd510545efc1e0a06299f7615c8a811700d6d46a8dbaf7c097"
     },
     {
@@ -258,8 +258,8 @@
     },
     {
       "path": "static/vendor/yandex-tiles/yandex-logo-ru.svg",
-      "base_sha256": "a0afcc1fb36937df080ea96dcb561dd770f9bb1faaea50d8023cc5c73ff64308",
-      "sha256": "a0afcc1fb36937df080ea96dcb561dd770f9bb1faaea50d8023cc5c73ff64308"
+      "sha256": "a0afcc1fb36937df080ea96dcb561dd770f9bb1faaea50d8023cc5c73ff64308",
+      "base_sha256": "a0afcc1fb36937df080ea96dcb561dd770f9bb1faaea50d8023cc5c73ff64308"
     },
     {
       "path": "templates/admin.html",
@@ -268,8 +268,8 @@
     },
     {
       "path": "templates/auth.html",
-      "base_sha256": "b1ee4abaf620ff332f997016386c6c1b56414c30c11047765f24b44e5f4e1e2c",
-      "sha256": "b1ee4abaf620ff332f997016386c6c1b56414c30c11047765f24b44e5f4e1e2c"
+      "sha256": "b1ee4abaf620ff332f997016386c6c1b56414c30c11047765f24b44e5f4e1e2c",
+      "base_sha256": "b1ee4abaf620ff332f997016386c6c1b56414c30c11047765f24b44e5f4e1e2c"
     },
     {
       "path": "templates/base.html",
@@ -288,8 +288,8 @@
     },
     {
       "path": "templates/parks_map_settings.html",
-      "base_sha256": "8f059dccae6c44a68855ccee8827d04ca9902310074c8e7c6c6c64a11599b597",
-      "sha256": "8f059dccae6c44a68855ccee8827d04ca9902310074c8e7c6c6c64a11599b597"
+      "sha256": "8f059dccae6c44a68855ccee8827d04ca9902310074c8e7c6c6c64a11599b597",
+      "base_sha256": "8f059dccae6c44a68855ccee8827d04ca9902310074c8e7c6c6c64a11599b597"
     },
     {
       "path": "templates/parks_staff.html",
@@ -305,6 +305,16 @@
       "path": "yandex_park_routes.py",
       "sha256": "d122471044022e78d7b978867865454b0fed3ef6467eb439e3909a55e20c5e87",
       "base_sha256": "d122471044022e78d7b978867865454b0fed3ef6467eb439e3909a55e20c5e87"
+    },
+    {
+      "path": "prorab_economy_recovery.py",
+      "sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2",
+      "base_sha256": null
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742",
+      "base_sha256": "6837e356e36bdb0af49809222337170d1319e1cc6f05b0e88346f005eb53cdac"
     }
   ]
 }

@@ -14,6 +14,19 @@ D = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(D)
 
 
+SOURCE = None
+
+
+@pytest.fixture(autouse=True)
+def pinned_v25_source(tmp_path, monkeypatch):
+    release = tmp_path / 'v25-source'
+    assets = release / 'static/prorab'
+    assets.mkdir(parents=True)
+    for name in D.RELEASE:
+        (assets / name).write_bytes(subprocess.check_output(['git', 'show', '0fcf6914746defb60d717f93e2a9ab8592364649:static/prorab/' + name], cwd=ROOT))
+    monkeypatch.setitem(globals(), 'SOURCE', release)
+
+
 @pytest.fixture
 def hosting(tmp_path, monkeypatch):
     prod = tmp_path / 'metalcarcase-production'
@@ -44,9 +57,9 @@ def snapshot(prod, web):
 def test_scoped_deploy_backup_and_idempotence_keep_public_changes_and_data(hosting):
     prod, web = hosting
     before = snapshot(prod, web)
-    assert D.deploy(ROOT, prod, web) is None
+    assert D.deploy(SOURCE, prod, web) is None
     assert snapshot(prod, web) == before
-    backup = D.deploy(ROOT, prod, web, apply=True)
+    backup = D.deploy(SOURCE, prod, web, apply=True)
     assert backup.stat().st_mode & 0o777 == 0o700
     assert (prod / 'app.py').read_text() == "PRORAB_VERSION = '25'\nPUBLIC_SITE_MARKER = 'MK32 must survive'\n"
     for root in (prod, web):
@@ -61,7 +74,7 @@ def test_scoped_deploy_backup_and_idempotence_keep_public_changes_and_data(hosti
     with sqlite3.connect(backup / 'site.sqlite3') as db:
         assert db.execute('SELECT message FROM kept').fetchone()[0] == 'keep existing data'
     assert (web / 'tmp/restart.txt').exists()
-    assert D.deploy(ROOT, prod, web, apply=True) is None
+    assert D.deploy(SOURCE, prod, web, apply=True) is None
 
 
 @pytest.mark.parametrize('modified', ['static/prorab/app.js', 'static/prorab/vault.js', 'app.py'])
@@ -70,7 +83,7 @@ def test_unknown_version_is_refused_before_any_mutation(hosting, modified):
     (prod / modified).write_text('Unexpected deployment')
     before = snapshot(prod, web)
     with pytest.raises(RuntimeError):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
     assert not list(prod.parent.glob('economy-recovery-*'))
 
@@ -82,7 +95,7 @@ def test_live_check_failure_rolls_back_every_modified_file(hosting, monkeypatch)
         raise RuntimeError('live check unavailable')
     monkeypatch.setattr(D, 'verify_live', failed)
     with pytest.raises(RuntimeError, match='live check unavailable'):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
     assert (web / 'tmp/restart.txt').exists()
 
@@ -100,7 +113,7 @@ def test_partial_file_write_failure_rolls_back(hosting, monkeypatch):
         return real_replace(path, data, mode)
     monkeypatch.setattr(D, 'replace', failed)
     with pytest.raises(OSError, match='disk full'):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert snapshot(prod, web) == before
 
 
@@ -113,5 +126,5 @@ def test_symlink_to_other_target_is_refused(hosting, tmp_path):
     path.symlink_to(other)
     before = other.read_bytes()
     with pytest.raises(RuntimeError, match='Symbolic link'):
-        D.deploy(ROOT, prod, web, apply=True)
+        D.deploy(SOURCE, prod, web, apply=True)
     assert other.read_bytes() == before

@@ -20,15 +20,16 @@ const modal = (body) => modals(body).at(-1);
 const submit = (body) => all(modal(body)).find((n) => n.tag === 'form').events.submit({ preventDefault() {} });
 const find = (body, tag, text) => all(modal(body)).find((n) => n.tag === tag && (!text || n.textContent === text));
 
-async function setup() {
+async function setup(options = {}) {
   const f = await fixture(), app = new Node('main'), body = new Node('body');
+  if (options.owner) app.dataset = { rootSave: '/admin/prorab/root', csrf: 'test-csrf' };
   const values = new Map(), copied = [], statuses = [];
   const localStorage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k), key: (i) => [...values.keys()][i], get length() { return values.size; } };
   const window = { addEventListener() {}, open() {}, innerWidth: 390, innerHeight: 844, statuses };
   for (const [name, file] of Object.entries({ ProrabSync: 'sync', ProrabModel: 'model', ProrabPersistence: 'persistence', ProrabOffice: 'office', ProrabTemplates: 'templates', ProrabVault: 'vault', ProrabEconomy: 'economy', ProrabEconomyStore: 'economy-store', ProrabFixation: 'fixation', ProrabFixationStore: 'fixation-store', ProrabId: 'id', ProrabDocumentStore: 'document-store', ProrabGrid: 'grid', ProrabShapes: 'shapes', ProrabDxf: 'dxf', ProrabComposition: 'composition' })) window[name] = require('../../static/prorab/' + file + '.js');
   window.PRORAB_WORK_TEMPLATES = require('../../static/prorab/work-templates.js');
   const navigator = { clipboard: { async writeText(text) { copied.push(text); } } };
-  const ctx = { window, TextEncoder, TextDecoder,
+  const ctx = { window, TextEncoder, TextDecoder, crypto, AbortController, fetch: options.fetch,
     document: { body, createElement: (t) => new Node(t), getElementById: () => app, querySelector: (sel) => sel === '.pp-modal' ? modal(body) : null, querySelectorAll: (sel) => sel === '.pp-modal[data-econ]' ? modals(body).filter((m) => m.dataset.econ) : [], addEventListener() {} },
     navigator, location: {}, history: {}, localStorage, setTimeout: () => 1, setInterval: () => 1, clearTimeout() {}, clearInterval() {}, queueMicrotask, URLSearchParams, Blob, URL, console,
     prompt: () => null, confirm: () => true, alert() {} };
@@ -36,7 +37,8 @@ async function setup() {
   let source = fs.readFileSync('static/prorab/app.js', 'utf8');
   source = source.replace(/  start\(\);\s*\}\)\(\);\s*$/, `
     render = () => {}; setStatus = (text) => window.statuses.push(text);
-    window.review = { newEconRecovery, unlockEcon, newEconCode, economyView, lockEcon, econ,
+    accountId = 'test-yandex-uid';
+    window.review = { newEconRecovery, unlockEcon, newEconCode, economyView, lockEcon, econ, setupEcon, restoreEconWithAdmin, enableEconAdminRecovery,
       attach(s) { econ.session = s; disk = s.disk; store = s.storage; },
       detach() { econ.session = null; } };
   })();`);
@@ -61,6 +63,103 @@ test('economy toolbar and confirmation dialog: required current password, no wri
   assert.equal(input.value, '');
   assert.equal(f.calls.filter(([a]) => a === 'write').length, 0);
   assert.equal(all(modal(f.body)).some((n) => n.className === 'pp-recovery'), false);
+});
+
+function recoveryServer() {
+  const records = new Map(), calls = [];
+  const fetch = async (url, opts) => {
+    assert.equal(opts.credentials, 'same-origin'); assert.equal(opts.cache, 'no-store');
+    assert.equal(opts.body.get('csrf_token'), 'test-csrf');
+    assert.equal(opts.body.get('account'), 'test-yandex-uid');
+    assert.deepEqual([...opts.body.keys()].sort(), ['account', 'csrf_token', 'id', 'password']);
+    calls.push(url);
+    if (opts.body.get('password') !== 'synthetic-admin-password') return { ok: false, status: 403, json: async () => ({ error: 'Неверный пароль администратора.' }) };
+    const id = opts.body.get('id');
+    if (url.endsWith('/enroll')) records.set(id, require('node:crypto').randomBytes(32).toString('base64url'));
+    assert.ok(records.has(id));
+    return { ok: true, status: 200, json: async () => ({ ok: true, id, secret: records.get(id) }) };
+  };
+  return { records, calls, fetch };
+}
+
+test('owner enables admin recovery and restores with new password; shared page hides both actions', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  const action = all(f.api.economyView()).find(n => n.tag === 'button' && n.textContent === 'Включить восстановление через пароль администратора');
+  assert.ok(action); action.events.click();
+  find(f.body, 'input').value = 'synthetic-admin-password'; await submit(f.body);
+  assert.match(f.statuses.at(-1), /включено/);
+  assert.equal(server.records.size, 1);
+  await f.api.lockEcon();
+  let opened = 0;
+  f.api.unlockEcon(() => opened++);
+  find(f.body, 'button', 'Восстановить через пароль администратора').events.click();
+  let inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = 'incorrect-password'; inputs[1].value = inputs[2].value = 'new-economy-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Неверный пароль/);
+  assert.equal(opened, 0); assert.equal(f.api.econ.session, null);
+  assert.ok(inputs.every(n => n.value === ''));
+  inputs[0].value = 'synthetic-admin-password'; inputs[1].value = inputs[2].value = 'new-economy-password';
+  await submit(f.body);
+  assert.equal(opened, 1); assert.equal(modals(f.body).length, 0);
+  assert.match(f.statuses.at(-1), /сохранён на Яндекс Диске/);
+  assert.ok(await f.login('new-economy-password')); await assert.rejects(f.login(PASSWORD));
+  for (const secret of server.records.values()) assert.ok(!f.statuses.join(' ').includes(secret));
+  const shared = await setup();
+  assert.ok(!all(shared.api.economyView()).some(n => n.textContent === 'Включить восстановление через пароль администратора'));
+  shared.api.detach(); shared.api.unlockEcon(() => {});
+  assert.ok(!modal(shared.body).textContent.includes('Восстановить через пароль администратора'));
+});
+
+test('legacy admin recovery dialog refuses to reset or replace the old file', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch }), before = f.files.get(PATH);
+  f.api.detach(); f.api.restoreEconWithAdmin(() => assert.fail('must stay locked'));
+  const inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = 'synthetic-admin-password'; inputs[1].value = inputs[2].value = 'new-economy-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /заранее не настроено/);
+  assert.equal(server.calls.length, 0); assert.equal(f.files.get(PATH), before);
+  assert.equal(f.api.econ.session, null);
+});
+
+test('admin restore with failed cloud confirmation keeps dialog locked and previous code usable', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  f.api.enableEconAdminRecovery(); find(f.body, 'input').value = 'synthetic-admin-password'; await submit(f.body);
+  await f.api.lockEcon(); f.api.restoreEconWithAdmin(() => assert.fail('unconfirmed recovery must not open economy'));
+  f.disk.beforeWrite = async p => { if (p === PATH) throw Error('offline'); };
+  const inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = 'synthetic-admin-password'; inputs[1].value = inputs[2].value = 'new-economy-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /не подтвердил/);
+  assert.equal(f.api.econ.session, null); assert.equal(f.api.econ.operation, null);
+  assert.ok(await f.login(PASSWORD)); await assert.rejects(f.login('new-economy-password'));
+});
+
+test('new economy enrolls admin access before publishing its manual recovery code', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  await f.api.lockEcon(); f.files.clear(); f.values.clear(); f.disk.mkdir = async () => {};
+  f.api.setupEcon(() => {});
+  const inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = inputs[1].value = 'new-created-economy-password'; inputs[2].value = 'synthetic-admin-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /Код восстановления/);
+  assert.equal(server.records.size, 1); assert.ok(f.files.get(PATH));
+  assert.ok(await f.login('new-created-economy-password'));
+  assert.ok(await f.login([...server.records.values()][0], 'admin'));
+});
+
+test('failed initial cloud write keeps encrypted draft, clears raw session and shows no secret', async () => {
+  const server = recoveryServer(), f = await setup({ owner: true, fetch: server.fetch });
+  await f.api.lockEcon(); f.files.clear(); f.values.clear(); f.disk.mkdir = async () => {};
+  f.disk.beforeWrite = async () => { throw Error('offline'); };
+  f.api.setupEcon(() => assert.fail('must not open economy'));
+  const inputs = all(modal(f.body)).filter(n => n.tag === 'input');
+  inputs[0].value = inputs[1].value = 'new-created-economy-password'; inputs[2].value = 'synthetic-admin-password';
+  await submit(f.body);
+  assert.match(modal(f.body).textContent, /черновик сохранён/);
+  assert.equal(f.api.econ.session, null);
+  assert.ok(!all(modal(f.body)).some(n => n.className === 'pp-recovery'));
+  assert.ok(await f.login('new-created-economy-password'));
 });
 
 test('waits for confirmation, rejects double submit, shows/copies once, requires acknowledgement', async () => {

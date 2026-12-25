@@ -2,7 +2,8 @@
  * «Прораб+» — зашифрованная экономика собственника (сумма договора, бюджет, маржа, поступления).
  * Данные шифруются в браузере (AES-256-GCM) случайным ключом данных. Этот ключ хранится в файле дважды:
  * зашифрованным ключом из кода собственника и ключом из кода восстановления (PBKDF2-SHA-256).
- * Код никуда не отправляется; на Диске и на сервере сайта — только шифр.
+ * Код экономики никуда не отправляется. Дополнительный слот admin включается
+ * владельцем: его случайный секрет хранится зашифрованным на сервере сайта.
  * Защита от перебора зависит и от сложности кода; короткий PIN не подходит.
  * Без DOM — проверяется тестами в Node (crypto.subtle).
  */
@@ -100,6 +101,29 @@
     return recovery;
   }
 
+  function adminId(file) {
+    const slot = file && file.slots && file.slots.admin;
+    return slot && typeof slot.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(slot.id) ? slot.id : null;
+  }
+
+  /** Enroll only while the data key is legitimately available in an open vault. */
+  async function addAdmin(vault, id, secret) {
+    if (!adminId({ slots: { admin: { id } } }) || !/^[A-Za-z0-9_-]{43}$/.test(secret)) throw new VaultError('Некорректный запасной доступ администратора.');
+    const slot = { id, ...await wrap(vault.raw, secret, vault.header.kdf.iterations) };
+    vault.header = { ...vault.header, slots: { ...vault.header.slots, admin: slot } };
+  }
+
+  async function unlockAdmin(file, secret) {
+    if (!validHeader(file) || !adminId(file)) throw new VaultError('Для этого файла восстановление через администратора заранее не настроено. Нужен прежний код экономики или код восстановления.');
+    const slot = file.slots.admin;
+    const check = { ...file, slots: { ...file.slots, code: slot } };
+    if (!validHeader(check)) throw new VaultError('Повреждён запасной доступ администратора.');
+    let raw;
+    try { raw = await unwrap(slot, String(secret || ''), file.kdf.iterations); }
+    catch (_) { throw new VaultError('Запасной доступ не подходит к этому файлу экономики.'); }
+    return { header: { format: file.format, version: file.version, kdf: file.kdf, slots: file.slots }, raw, key: await dataKey(raw) };
+  }
+
   /** Данные → файл для Диска (заголовок + шифр). */
   async function seal(vault, data, rev) {
     const iv = random(12);
@@ -117,7 +141,7 @@
     } catch (e) { throw new VaultError('Данные экономики повреждены или изменены без кода.'); }
   }
 
-  const api = { create, unlock, changeCode, newRecovery, seal, open, validHeader, VaultError, MIN_CODE, normRecovery };
+  const api = { create, unlock, changeCode, newRecovery, addAdmin, unlockAdmin, adminId, seal, open, validHeader, VaultError, MIN_CODE, normRecovery };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProrabVault = api;
 })(typeof window !== 'undefined' ? window : globalThis);
