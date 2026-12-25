@@ -16,39 +16,21 @@
   <div class="pp-cursor-panel">
     <label><input id="pp-cursor-cat" type="checkbox" checked> Кот-курсор</label>
     <label><input id="pp-cursor-highlight" type="checkbox" checked> Подсвечивать место клика</label>
-    <p>Кот следует за мышью, кольцо отмечает точку нажатия. Настройки — только для этого браузера.</p>
+    <label class="pp-cursor-field" for="pp-cursor-coat">Окрас <select id="pp-cursor-coat"><option value="black">Чёрный кот</option><option value="ginger">Рыжий кот</option></select></label>
+    <label class="pp-cursor-field" for="pp-cursor-clip">Посмотреть движение <select id="pp-cursor-clip"></select></label>
+    <button id="pp-cursor-play" type="button">Показать движение</button>
+    <p>Левая, правая и средняя кнопки — лапы; прокрутка — перекат; перетаскивание — потягивание. Потрясите мышью: мягко — сердечки, резко — кружение. Без движения кот засыпает.</p>
+    <p>Кольцо точно отмечает место нажатия. Настройки — только для этого браузера.</p>
     <p id="pp-cursor-status" role="status" aria-live="polite"></p>
   </div>
 </details></div>
 <div id="prorab" class="pp-app" data-version="{{ version }}" data-client-id="{{ client_id }}" data-root="{{ root }}" data-pdfjs="/static/prorab/vendor/pdf.min.js?v={{ version }}" data-pdfjs-worker="/static/prorab/vendor/pdf.worker.min.js?v={{ version }}" data-dwg="/static/prorab/vendor/libredwg/libredwg-web.js?v={{ version }}" data-download-url="/prorab/download" data-upload-url="/prorab/upload" data-anchor-url="/prorab/anchor" data-csrf="{{ csrf_token() }}"{% if can_set_root %} data-root-save="/admin/prorab/root"{% endif %}><p class="pp-card">Загружаю…</p></div>
 <noscript><p class="pp-card">Для журнала нужен включённый JavaScript.</p></noscript>
 <div id="pp-cursor-layer" aria-hidden="true">
-  <div id="pp-cursor-pet" data-state="idle" data-facing="left" hidden>
-    <svg viewBox="0 0 64 64" class="pp-cat-art" focusable="false">
-      <ellipse cx="33" cy="58" rx="21" ry="3" fill="#000" opacity=".14"/>
-      <g class="pp-cat-tail" fill="none" stroke-linecap="round">
-        <path d="M40 43 C58 46 58 22 52 16" stroke="#fffaf0" stroke-width="8"/>
-        <path d="M40 43 C58 46 58 22 52 16" stroke="#151719" stroke-width="4.5"/>
-      </g>
-      <g fill="#151719" stroke="#fffaf0" stroke-width="2.5" stroke-linejoin="round">
-        <path d="M21 33 C17 39 15 50 21 54 C26 57 29 52 33 53 C39 58 48 53 46 46 C44 37 37 32 30 32Z"/>
-        <path class="pp-cat-leg-back" d="M36 44 C36 48 35 56 40 56 C46 56 44 48 42 44"/>
-        <path class="pp-cat-leg-front" d="M21 39 C20 44 17 53 21 56 C27 60 29 51 28 44"/>
-        <path d="M12 29 L10 8 Q10 5 13 8 L23 17 Q28 15 32 17 L40 9 Q43 6 43 10 L42 31 C41 42 15 45 12 29Z"/>
-      </g>
-      <path d="M14 14 L15 24 L20 21Z M39 15 L34 21 L40 24Z" fill="#44484d"/>
-      <g class="pp-cat-eyes" fill="none" stroke="#f7cb57" stroke-width="2.8">
-        <ellipse cx="21" cy="29" rx="4.5" ry="5"/><ellipse cx="35" cy="28" rx="4.5" ry="5"/>
-      </g>
-      <g class="pp-cat-shut" fill="none" stroke="#f7cb57" stroke-width="2.2" stroke-linecap="round">
-        <path d="M17 29 Q21 32 25 29 M31 28 Q35 31 39 28"/>
-      </g>
-      <path d="M26 34 L29 34 L27.5 36Z" fill="#d5a5a2"/>
-      <text class="pp-cat-sleep" x="46" y="10" fill="#343b47" stroke="#fff" stroke-width=".6" paint-order="stroke" font-size="10" font-weight="bold">z</text>
-    </svg>
-  </div>
+  <canvas id="pp-cursor-pet" width="160" height="160" data-state="idle" hidden></canvas>
   <div id="pp-cursor-point" hidden></div>
 </div>
+<script src="/static/prorab/cursor-cat.js?v={{ version }}"></script>
 <script src="/static/prorab/cursor.js?v={{ version }}"></script>
 <script src="/static/prorab/schema.js?v={{ version }}"></script>
 <script src="/static/prorab/sync.js?v={{ version }}"></script>
