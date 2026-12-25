@@ -1,5 +1,6 @@
 """The v26 installer is exercised on disposable hosting directories."""
 import importlib.util
+from contextlib import closing
 import json
 from pathlib import Path
 import shutil
@@ -109,7 +110,8 @@ def test_dependency_failure_does_not_change_live_files(hosting, monkeypatch):
     assert snapshot(prod, web) == before
 
 
-def test_isolated_application_validation_uses_disposable_database(tmp_path):
+@pytest.mark.parametrize('package_kind', [None, 'regular', 'namespace'])
+def test_isolated_application_validation_uses_disposable_database(tmp_path, package_kind):
     from app import create_app
     production = tmp_path / 'production'
     production.mkdir()
@@ -120,7 +122,41 @@ def test_isolated_application_validation_uses_disposable_database(tmp_path):
     (production / 'static').mkdir()
     app = create_app({'TESTING': True, 'SECRET_KEY': 'test-only-secret', 'DATA_DIR': str(production / 'instance')})
     database = Path(app.config['DATABASE'])
-    before = database.read_bytes()
-    D.validate_application(ROOT, production, database, (ROOT / 'app.py').read_bytes())
-    assert database.read_bytes() == before
+    updated = (ROOT / 'app.py').read_bytes()
+    if package_kind:
+        # Reproduce the deployed site's local package hook, nested relative import,
+        # packaged assets and DATA_DIR writes. Nothing may fall back to live code/data.
+        package = production / 'kontur'
+        (package / 'static').mkdir(parents=True)
+        if package_kind == 'regular':
+            (package / '__init__.py').write_text('')
+        (package / 'static/marker.txt').write_text('local package asset')
+        (package / 'store.py').write_text('''from pathlib import Path
+def initialize(app):
+    assert Path(app.config['DATA_DIR']).resolve().parent == Path(__file__).resolve().parents[1]
+    assert (Path(__file__).parent / 'static/marker.txt').read_text() == 'local package asset'
+    target = Path(app.config['DATA_DIR']) / 'kontur'
+    target.mkdir(exist_ok=True)
+    (target / 'isolated-test-write.txt').write_text('temporary data only')
+''')
+        (package / 'flask_adapter.py').write_text('from .store import initialize\ndef register(app, csrf_token):\n    initialize(app)\n')
+        private = production / 'instance/kontur'
+        private.mkdir()
+        (private / 'keep.txt').write_text('existing kontur data')
+        hook = b'    from kontur.flask_adapter import register as register_kontur\n    register_kontur(app, csrf_token)\n\n'
+        updated = updated.replace(b'    return app\n', hook + b'    return app\n')
+        (production / 'app.py').write_bytes(updated)
+    def database_contents():
+        with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as connection:
+            return '\n'.join(connection.iterdump())
+    def durable_files():
+        # A read-only WAL reader can create/update SQLite lock sidecars. Verify
+        # persistent files AND logical DB contents, not those transient locks.
+        return {p: data for p, data in snapshot(production, production).items()
+                if not p.name.endswith(('.sqlite3-wal', '.sqlite3-shm'))}
+    before_data = database_contents()
+    before = durable_files()
+    D.validate_application(ROOT, production, database, updated)
+    assert durable_files() == before
+    assert database_contents() == before_data
     assert not list(database.parent.glob('prorab-economy-recovery*'))

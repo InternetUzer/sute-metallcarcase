@@ -67,12 +67,45 @@ def check_dependency():
         raise RuntimeError('Recovery dependency check failed')
 
 
+def copy_validation_packages(production, check, updated):
+    """Include host-only local packages without importing them from the live tree."""
+    imports = set()
+    for node in ast.walk(ast.parse(updated)):
+        if isinstance(node, ast.Import):
+            imports.update(alias.name.split('.')[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            imports.add(node.module.split('.')[0])
+    ignored = shutil.ignore_patterns('__pycache__', '*.pyc', '.git', '.venv', 'node_modules', 'instance')
+
+    def omit_generated(directory, names):
+        omitted = ignored(directory, names)
+        for name in set(names) - set(omitted):
+            if (Path(directory) / name).is_symlink():
+                raise RuntimeError('Symbolic link in local validation package; nothing installed: ' + str(Path(directory) / name))
+        return omitted
+
+    copied = []
+    for package in sorted(production.iterdir()):
+        if not package.name.isidentifier() or not package.is_dir() or package.name in ('instance', 'static', 'templates', 'content', '__pycache__', 'node_modules'):
+            continue
+        regular = (package / '__init__.py').is_file()
+        namespace = package.name in imports and not (production / (package.name + '.py')).is_file()
+        if regular or namespace:
+            safe_path(production, package.name)
+            shutil.copytree(package, check / package.name, ignore=omit_generated)
+            copied.append(package.name)
+    return copied
+
+
 def validate_application(source, production, database, updated):
     """Run the patched live application against a temporary database, never live data."""
     with tempfile.TemporaryDirectory(prefix='economy-v26-validation-') as name:
         check = Path(name)
         for path in production.glob('*.py'):
             shutil.copy2(path, check / path.name)
+        packages = copy_validation_packages(production, check, updated)
+        if packages:
+            print('CHECK_CONTEXT: local packages copied: ' + ', '.join(packages), flush=True)
         shutil.copytree(production / 'templates', check / 'templates')
         shutil.copytree(production / 'content', check / 'content')
         (check / 'static').mkdir()
