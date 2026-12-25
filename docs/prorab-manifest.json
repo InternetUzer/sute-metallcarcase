@@ -1,10 +1,10 @@
 {
-  "base_commit": "05485a0520d511a5b95f094c536a1808e355d0f4",
+  "base_commit": "40697b3cb8d66b0761da30ada4d84be4442f4fdc",
   "files": [
     {
       "path": "app.py",
-      "sha256": "a43fd97057ee552080daff1d2fdcf11577a586cd8b2ee83c25e2cee7d3d9014b",
-      "base_sha256": "59aaf8a56f9ba5c68806b456f392c52c1dcb8639c2a32cc6babce2f6dd4642a0"
+      "sha256": "e69a4db3ca7d2e48ee21a7888b90fe70611e8c04a53751a377d4cb0d378b0681",
+      "base_sha256": "a43fd97057ee552080daff1d2fdcf11577a586cd8b2ee83c25e2cee7d3d9014b"
     },
     {
       "path": "industrial_outreach.py",
@@ -17,9 +17,19 @@
       "base_sha256": "79434c36c1acd8e03fb8adcba5d53037bf459e4fc2005fd0a19fde4c75f81cfc"
     },
     {
+      "path": "prorab_economy_recovery.py",
+      "sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2",
+      "base_sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2"
+    },
+    {
       "path": "prorab_transfer.py",
       "sha256": "b68955edde85a96db9d420b6811baeb0bc283982d01f33241b1a6754ced925fa",
       "base_sha256": "b68955edde85a96db9d420b6811baeb0bc283982d01f33241b1a6754ced925fa"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742",
+      "base_sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742"
     },
     {
       "path": "seo_panel.py",
@@ -39,7 +49,7 @@
     {
       "path": "static/prorab/app.js",
       "sha256": "661bc25324a3d54804de308d402bc2e64efbaaae2a8ce0fd8bad5b6c938d649d",
-      "base_sha256": "356b1a98930bdbbecd6066148f704b9e847b20727c08e5acd5898b60be67d8bb"
+      "base_sha256": "661bc25324a3d54804de308d402bc2e64efbaaae2a8ce0fd8bad5b6c938d649d"
     },
     {
       "path": "static/prorab/catalog.js",
@@ -50,6 +60,16 @@
       "path": "static/prorab/composition.js",
       "sha256": "d3be9912dfa72fbb5b3316c024db51dc96670cf69f550599c8ed603771ba8a69",
       "base_sha256": "d3be9912dfa72fbb5b3316c024db51dc96670cf69f550599c8ed603771ba8a69"
+    },
+    {
+      "path": "static/prorab/cursor.css",
+      "sha256": "96af131356fdf939b45f8017d8744a34dc6b59c6a251144f41c89f2a004a949b",
+      "base_sha256": null
+    },
+    {
+      "path": "static/prorab/cursor.js",
+      "sha256": "88bece101b3463d1aa333a8f5369767c9c7c8aa2005ce139478693efc430d777",
+      "base_sha256": null
     },
     {
       "path": "static/prorab/diagnostics.js",
@@ -79,7 +99,7 @@
     {
       "path": "static/prorab/economy-store.js",
       "sha256": "81b86bc5981eb3ae8a9273208aa47066b37e201c197a7762b949f8b97015c429",
-      "base_sha256": "78c2da4a1adde8d7ab31fb0cc769b8fae0934028330adf6f7529a4f9cecb9696"
+      "base_sha256": "81b86bc5981eb3ae8a9273208aa47066b37e201c197a7762b949f8b97015c429"
     },
     {
       "path": "static/prorab/economy.js",
@@ -298,23 +318,13 @@
     },
     {
       "path": "templates/prorab.html",
-      "sha256": "048f231a181d260fd047d6ed1d9c6ecb53a2fdcfb242774fa782d40bcdfbdbdd",
+      "sha256": "8c970c937a98dfc9b19976e06577d56b515732f95bae6636d14750a17a4f71a5",
       "base_sha256": "048f231a181d260fd047d6ed1d9c6ecb53a2fdcfb242774fa782d40bcdfbdbdd"
     },
     {
       "path": "yandex_park_routes.py",
       "sha256": "d122471044022e78d7b978867865454b0fed3ef6467eb439e3909a55e20c5e87",
       "base_sha256": "d122471044022e78d7b978867865454b0fed3ef6467eb439e3909a55e20c5e87"
-    },
-    {
-      "path": "prorab_economy_recovery.py",
-      "sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2",
-      "base_sha256": "a088863a8bb45fcb72138523ed0d20775ba95c4e712db1845f94b8d41ed800b2"
-    },
-    {
-      "path": "requirements.txt",
-      "sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742",
-      "base_sha256": "cc18c48219352a76b8996759ffa272e076e1db367678ca9fa7779ecc4ad63742"
     }
   ]
 }

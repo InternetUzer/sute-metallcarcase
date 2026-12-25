@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent
 PRORAB_CONNECT = 'https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.storage.yandex.net https://*.dst.yandex.net'
 # Место объекта для погоды по адресу — те же сервисы, что в приложении (OpenStreetMap и Open-Meteo)
 PRORAB_GEO = 'https://nominatim.openstreetmap.org https://geocoding-api.open-meteo.com'
-PRORAB_VERSION = '27'
+PRORAB_VERSION = '28'
 PRORAB_DEFAULT_ROOT = '/Диск Прораб+'
 # Прежнее имя по умолчанию. Сами папки сервер не удаляет и не переносит.
 PRORAB_OLD_ROOT_RE = re.compile(r'/прораб\s*\+(?:\s+\(\d+\))?', re.IGNORECASE)

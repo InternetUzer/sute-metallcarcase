@@ -1,0 +1,44 @@
+/* Local, optional cursor companion. Never captures input or hides precision cursors. */
+.pp-bar { height: 44px; padding: 0 12px; align-items: center; gap: 8px; }
+.pp-bar > a { white-space: nowrap; }
+.pp-bar-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pp-desktop { height: calc(100vh - 88px); height: calc(100dvh - 88px); }
+.pp-cursor-options { position: relative; flex: none; z-index: 2100; color: var(--pp-text); }
+.pp-cursor-options > summary { margin: 0; min-height: 44px; display: flex; align-items: center; padding: 0 8px; border-radius: 8px; color: inherit; list-style: none; cursor: pointer; }
+.pp-cursor-options > summary::-webkit-details-marker { display: none; }
+.pp-cursor-options > summary:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: -3px; }
+.pp-cursor-options[open] > summary, .pp-cursor-options > summary:hover { background: var(--pp-line); }
+.pp-cursor-panel { position: absolute; right: 0; top: 44px; width: min(320px, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--pp-line); border-radius: 12px; background: var(--pp-card); box-shadow: 0 8px 26px #0003; }
+.pp-cursor-panel label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 15px; }
+.pp-cursor-panel input { width: 20px; height: 20px; flex: none; accent-color: var(--pp-accent); }
+.pp-cursor-panel p { margin: 8px 0 0; font-size: 12px; color: var(--pp-muted); }
+.pp-cursor-panel #pp-cursor-status:empty { display: none; }
+#pp-cursor-layer, #pp-cursor-layer * { pointer-events: none !important; user-select: none; }
+#pp-cursor-layer { position: fixed; inset: 0; overflow: hidden; z-index: 2147483646; contain: strict; }
+#pp-cursor-layer [hidden], .pp-cursor-options[hidden] { display: none !important; }
+#pp-cursor-pet { position: absolute; top: 0; left: 0; width: 54px; height: 54px; will-change: transform; }
+.pp-cat-art { display: block; width: 100%; height: 100%; overflow: visible; }
+#pp-cursor-pet[data-facing="right"] .pp-cat-art { transform: scaleX(-1); }
+.pp-cat-tail { transform-origin: 40px 43px; }
+.pp-cat-leg-front { transform-origin: 24px 40px; }
+.pp-cat-leg-back { transform-origin: 39px 44px; }
+.pp-cat-shut, .pp-cat-sleep { display: none; }
+#pp-cursor-pet[data-state="walk"] .pp-cat-leg-front { animation: pp-cat-step .22s ease-in-out infinite alternate; }
+#pp-cursor-pet[data-state="walk"] .pp-cat-leg-back { animation: pp-cat-step .22s ease-in-out infinite alternate-reverse; }
+#pp-cursor-pet[data-state="walk"] .pp-cat-tail { animation: pp-cat-tail .45s ease-in-out infinite alternate; }
+#pp-cursor-pet[data-state="tap"] .pp-cat-leg-front { transform: rotate(65deg); }
+#pp-cursor-pet[data-state="right-tap"] .pp-cat-leg-back { transform: rotate(-45deg); }
+#pp-cursor-pet[data-state="drag"] .pp-cat-leg-front { transform: rotate(70deg); }
+#pp-cursor-pet[data-state="drag"] .pp-cat-tail { transform: rotate(-20deg); }
+#pp-cursor-pet[data-state="scroll"] .pp-cat-art { translate: 0 2px; }
+#pp-cursor-pet[data-state="sleep"] .pp-cat-eyes { display: none; }
+#pp-cursor-pet[data-state="sleep"] .pp-cat-shut, #pp-cursor-pet[data-state="sleep"] .pp-cat-sleep { display: inline; }
+#pp-cursor-point { position: absolute; top: 0; left: 0; width: 14px; height: 14px; margin: -7px; border: 2px solid #fff; outline: 1px solid #233448; border-radius: 50%; background: #f7c74d40; }
+.pp-click-ring { position: absolute; top: 0; left: 0; width: 38px; height: 38px; margin: -19px; border: 3px solid #ffbd24; outline: 2px solid #263648; box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px #fff; border-radius: 50%; }
+.pp-click-ring.pp-ring-active { animation: pp-click-pulse .48s ease-out both; }
+@keyframes pp-cat-step { from { transform: rotate(-12deg); } to { transform: rotate(16deg); } }
+@keyframes pp-cat-tail { from { transform: rotate(-8deg); } to { transform: rotate(9deg); } }
+@keyframes pp-click-pulse { from { scale: .5; opacity: 1; } to { scale: 1.35; opacity: 0; } }
+@media (max-width: 520px) { .pp-bar-title { display: none; } .pp-bar { padding: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { #pp-cursor-layer * { animation: none !important; } .pp-cat-leg-front, .pp-cat-leg-back, .pp-cat-tail { transform: none !important; } }
+@media print { #pp-cursor-layer, .pp-cursor-options { display: none !important; } }
