@@ -2719,15 +2719,20 @@
 
   function showRecovery(recovery, then) {
     const box = h('input', { type: 'checkbox' });
+    const secret = h('p', { class: 'pp-recovery' }, recovery);
+    const copied = h('p', { class: 'pp-muted', role: 'status', 'aria-live': 'polite' });
     const d = asyncDialog('🔑 Код восстановления', h('div', null,
       h('p', null, 'Если забудете код, войти можно только этим кодом восстановления. Сбросить код иначе нельзя — так устроена защита.'),
-      h('p', { class: 'pp-recovery' }, recovery),
-      h('div', { class: 'pp-row' }, button('Копировать', async () => { try { await navigator.clipboard.writeText(recovery); setStatus('Код восстановления скопирован'); } catch (e) { /* выделите вручную */ } })),
+      secret,
+      h('div', { class: 'pp-row' }, button('Копировать', async () => {
+        try { await navigator.clipboard.writeText(recovery); copied.textContent = 'Код восстановления скопирован'; }
+        catch (_) { copied.textContent = 'Браузер не разрешил копирование. Выделите код и скопируйте вручную или запишите его.'; }
+      })), copied,
       h('p', { class: 'pp-muted' }, 'Запишите его на бумаге или в менеджер паролей и храните отдельно от компьютера. Больше он показан не будет.'),
       h('label', { class: 'pp-check' }, box, ' Я записал код восстановления')), async () => {
       if (!box.checked) bad('Отметьте, что код восстановления записан');
-      then();
-    }, { okText: 'Готово', sticky: true });
+      if (then) then();
+    }, { okText: 'Готово', sticky: true, onClose: () => { secret.textContent = ''; recovery = ''; } });
     d.dataset.econ = '1';
   }
 
@@ -2770,6 +2775,31 @@
       setStatus('Код экономики изменён');
       if (then) then();
     }, { busyText: 'Шифрую…' });
+    d.dataset.econ = '1';
+  }
+
+  function newEconRecovery() {
+    const password = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    const d = asyncDialog('🔑 Новый код восстановления', h('div', null,
+      h('p', null, 'Подтвердите действующий код (пароль) экономики. Пароль от Яндекса здесь не нужен.'),
+      field('Действующий код экономики', password),
+      h('p', null, 'Сначала создадим и проверим зашифрованную резервную копию в папке экономики. Новый код покажем один раз после проверки сохранения на Яндекс Диске. Прежний код восстановления перестанет открывать текущий файл.'),
+      h('p', { class: 'pp-muted' }, 'Старые резервные копии остаются защищены прежними кодами. Храните их в закрытой папке.')), async () => {
+      if (!econ.vault) bad('Экономика закрыта. Войдите снова.');
+      if (econ.operation) bad('Дождитесь завершения текущей операции.');
+      if (!password.value) bad('Введите действующий код экономики.');
+      const session = econ.session;
+      clearTimeout(econ.timer); econ.timer = null;
+      econ.operation = session.newRecovery(password.value);
+      password.value = '';
+      let result;
+      try { result = await econ.operation; } finally { econ.operation = null; }
+      // The inactivity lock may have removed this dialog during a slow upload.
+      if (econ.closing || econ.session !== session || !econ.vault) return;
+      econActivity();
+      setStatus('Новый код восстановления сохранён на Диске. Резервная копия: ' + result.backupPath);
+      showRecovery(result.recovery);
+    }, { okText: 'Выпустить новый код', busyText: 'Проверяю пароль, копию и запись на Диске…', onClose: () => { password.value = ''; } });
     d.dataset.econ = '1';
   }
 
@@ -2824,7 +2854,7 @@
     return h('main', null,
       h('div', { class: 'pp-row pp-between pp-wrap' },
         h('p', { class: 'pp-muted' }, 'Все объекты. Договор, бюджет и поступления, внесённые здесь, видите только вы. Нажмите на объект, чтобы заполнить.' + (loading ? ' Загружаю объектов: ' + loading + '…' : '')),
-        h('div', { class: 'pp-row' }, button('⬇ Excel', () => exportEconomy(list)), button('🔑 Сменить код', () => newEconCode()), button('🔒 Закрыть', () => lockEcon('Экономика закрыта'), 'pp-danger'))),
+        h('div', { class: 'pp-row pp-wrap' }, button('⬇ Excel', () => exportEconomy(list)), button('🔑 Сменить код', () => newEconCode()), button('Новый код восстановления', () => newEconRecovery()), button('🔒 Закрыть', () => lockEcon('Экономика закрыта'), 'pp-danger'))),
       h('p', { class: 'pp-muted' }, 'Зашифрованный файл: ', h('a', { href: D.webFolder(econDir()), target: '_blank', rel: 'noopener' }, econFile()), '. Папка отдельная; не открывайте к ней общий доступ.'),
       h('section', { class: 'pp-card pp-row pp-wrap pp-totals' },
         h('div', null, h('small', null, 'Договоры'), h('strong', null, moneyOr(t.contract))),

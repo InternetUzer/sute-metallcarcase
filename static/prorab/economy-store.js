@@ -7,6 +7,7 @@
   const V = common ? require('./vault.js') : root.ProrabVault;
   const E = common ? require('./economy.js') : root.ProrabEconomy;
   const clone = (v) => JSON.parse(JSON.stringify(v));
+  const header = (file) => clone({ format: file.format, version: file.version, kdf: file.kdf, slots: file.slots });
 
   async function acquire(locks, name) {
     if (!locks || !locks.request) throw new Error('Для экономики нужен браузер с поддержкой Web Locks. Откройте кабинет в обновлённом Chrome, Edge, Firefox или Safari.');
@@ -29,9 +30,11 @@
     constructor(disk, storage, path) {
       this.disk = disk; this.storage = storage; this.path = path;
       this.draftKey = 'economy-pending:' + JSON.stringify(path);
+      this.recoveryKey = 'economy-recovery-change:' + JSON.stringify(path);
       this.vault = null; this.data = null; this.rev = 0;
       this.queue = Promise.resolve(); this.saving = null; this.closed = false;
       this.changingCode = false; this.editing = 0;
+      this.recovering = null;
     }
     pending() { return this.storage.get(this.draftKey); }
     write(text) {
@@ -39,16 +42,49 @@
     }
     acknowledge(text) { if (this.pending() === text) this.storage.set(this.draftKey, null); }
     active() { if (this.closed || !this.vault) throw new Error('Экономика закрыта. Войдите снова.'); }
+    recoveryChange() {
+      const text = this.storage.get(this.recoveryKey);
+      if (text === null) return null;
+      let change;
+      try { change = JSON.parse(text); } catch (_) { throw new Error('Не удалось прочитать состояние смены кода восстановления. Не удаляйте данные браузера.'); }
+      if (!change || change.version !== 1) throw new Error('Неизвестный формат смены кода восстановления.');
+      for (const key of ['original', 'before', 'after']) parse(change[key]);
+      return change;
+    }
+    checkedStore(key, value) {
+      if (!this.storage.set(key, value) || this.storage.get(key) !== value) throw new Error('Браузер не подтвердил сохранение зашифрованной копии. Освободите место и повторите вход.');
+    }
+    noRecoveryChange() {
+      if (this.recoveryChange()) throw new Error('Смена кода восстановления не завершена. Закройте экономику и войдите снова при доступном Диске: прежний доступ будет восстановлен.');
+    }
+    async restoreRecoveryChange(change) {
+      // Only undo our own unconfirmed write, never overwrite someone else's edit.
+      let current = await this.disk.getText(this.path);
+      if (current === change.after) {
+        try { await this.disk.putText(this.path, change.before); } catch (_) { /* verify even if the response was lost */ }
+        current = await this.disk.getText(this.path);
+      }
+      if (current !== change.before && current !== change.original) throw new Error('Файл на Диске изменился. Автоматический откат остановлен; зашифрованная резервная копия сохранена.');
+      this.checkedStore(this.draftKey, change.before);
+      this.checkedStore(this.recoveryKey, null);
+    }
     async unlock(secret, recovery) {
+      const change = this.recoveryChange();
       const local = this.pending();
       let remote;
       try { remote = await this.disk.getText(this.path); }
       catch (e) { if (!local) throw e; remote = null; }
       if (local === null && remote === null) return false;
-      const file = parse(local || remote);
-      const vault = await V.unlock(file, secret, recovery);
+      const file = parse(change ? change.before : (local || remote));
+      // Authenticate with the current cloud slots, so an old local draft cannot
+      // re-enable a recovery code which was replaced in another session.
+      const vault = await V.unlock(change ? file : (remote ? JSON.parse(remote) : file), secret, recovery);
       const data = await V.open(vault, file);
       E.validate(data);
+      if (change) {
+        try { await this.restoreRecoveryChange(change); }
+        catch (e) { vault.raw.fill(0); throw new Error('Не удалось завершить откат смены кода восстановления. Повторите вход при доступном Диске. ' + e.message); }
+      }
       // A local encrypted draft is authoritative for unacknowledged edits and
       // password changes. Sync reads the cloud again before uploading it.
       this.vault = vault; this.data = data; this.rev = file.rev || 1;
@@ -59,10 +95,13 @@
       await this.edit(() => {});
     }
     edit(change) {
+      try {
+        if (this.changingCode) throw new Error('Дождитесь завершения смены кода.');
+        this.noRecoveryChange();
+      } catch (e) { return Promise.reject(e); }
       this.editing++;
       const work = this.queue.then(async () => {
         this.active();
-        if (this.changingCode) throw new Error('Дождитесь завершения смены кода.');
         const next = clone(this.data);
         change(next);
         E.validate(next);
@@ -83,6 +122,7 @@
     }
     sync() {
       if (this.changingCode) return Promise.reject(new Error('Дождитесь завершения смены кода.'));
+      try { this.noRecoveryChange(); } catch (e) { return Promise.reject(e); }
       if (this.saving) return this.saving;
       const work = this.syncNow();
       this.saving = work;
@@ -104,6 +144,7 @@
           const remote = parse(remoteText);
           const theirs = await V.open(this.vault, remote);
           E.validate(theirs);
+          this.vault.header = header(remote);
           data = E.merge(theirs, data); // always merge, even when rev numbers match
           rev = Math.max(rev, remote.rev || 1) + 1;
         }
@@ -117,14 +158,16 @@
       }
     }
     async refresh() {
+      this.noRecoveryChange();
       if (this.pending()) return this.sync();
       if (this.saving || this.changingCode) return;
       const text = await this.disk.getText(this.path);
       this.active();
-      if (text === null || this.pending()) return;
+      if (text === null || this.pending() || this.changingCode) return;
       const file = parse(text), data = await V.open(this.vault, file);
       E.validate(data);
-      if (this.pending()) return;
+      if (this.pending() || this.changingCode) return;
+      this.vault.header = header(file);
       this.data = E.merge(data, this.data); this.rev = Math.max(this.rev, file.rev || 1);
     }
     async changeCode(code) {
@@ -148,10 +191,80 @@
         this.acknowledge(before);
       } finally { this.changingCode = false; }
     }
+    newRecovery(password) {
+      try {
+        this.active();
+        if (this.changingCode) throw new Error('Дождитесь завершения смены кода.');
+        this.noRecoveryChange();
+      } catch (e) { return Promise.reject(e); }
+      // Lock synchronously. Previously accepted edits and uploads may finish;
+      // new edits/autosaves/password changes cannot race this transaction.
+      this.changingCode = true;
+      const work = this.replaceRecovery(password);
+      this.recovering = work;
+      work.finally(() => { this.changingCode = false; this.recovering = null; }).catch(() => {});
+      return work;
+    }
+    async replaceRecovery(password) {
+      let verified, change, next;
+      try {
+        if (this.saving) await this.saving;
+        await this.queue;
+        this.active();
+        const original = await this.disk.getText(this.path);
+        if (original === null) throw new Error('Сначала сохраните экономику на Диске, затем повторите выпуск кода восстановления.');
+        const file = parse(original);
+        // Always the current economy password, including after a recovery login.
+        verified = await V.unlock(file, password, false);
+        password = null;
+        const cloud = await V.open(verified, file);
+        E.validate(cloud);
+        // Also check that the local data belongs to this vault before merging.
+        const local = parse(this.pending() || JSON.stringify(await V.seal(this.vault, this.data, this.rev)));
+        const data = E.merge(cloud, await V.open(verified, local));
+        E.validate(data);
+        const rev = Math.max(this.rev, file.rev) + 1;
+        const before = JSON.stringify(await V.seal(verified, data, rev));
+        next = { ...verified, header: clone(verified.header) };
+        const recovery = await V.newRecovery(next);
+        const after = JSON.stringify(await V.seal(next, data, rev + 1));
+        this.checkedStore(this.draftKey, before);
+        const backupPath = this.path + '.recovery-backup-' + globalThis.crypto.randomUUID() + '.json';
+        // Unique encrypted backup, including unsent edits, in the same private
+        // directory. Never replace the live file until the backup is read back.
+        try { await this.disk.putBlob(backupPath, new Blob([before], { type: 'application/json' }), false); } catch (_) { /* read-back decides */ }
+        if (await this.disk.getText(backupPath) !== before) throw new Error('Диск не подтвердил резервную копию. Код восстановления не изменён.');
+        if (await this.disk.getText(this.path) !== original) throw new Error('Экономика на Диске изменилась во время проверки. Повторите выпуск кода; чужие изменения не перезаписаны.');
+        change = { version: 1, original, before, after };
+        this.checkedStore(this.recoveryKey, JSON.stringify(change));
+        try { await this.disk.putText(this.path, after); } catch (_) { /* a lost response may still mean a successful upload */ }
+        if (await this.disk.getText(this.path) !== after) throw new Error('Диск не подтвердил новый код восстановления.');
+        // Do not display the new secret while a stale draft/rollback journal can
+        // undo it on reload. These records contain ciphertext, never the secret.
+        this.checkedStore(this.draftKey, null);
+        this.checkedStore(this.recoveryKey, null);
+        this.vault.raw.fill(0);
+        this.vault = next; this.data = data; this.rev = rev + 1;
+        verified = null; // its raw key now belongs to this.vault
+        return { recovery, backupPath };
+      } catch (e) {
+        if (change) {
+          try { await this.restoreRecoveryChange(change); }
+          catch (restoreError) {
+            throw new Error('Сохранение нового кода не подтверждено; новый код не выдан. Не удаляйте данные браузера. Закройте экономику и повторите вход при доступном Диске для завершения отката. ' + restoreError.message);
+          }
+        }
+        throw e;
+      } finally {
+        password = null;
+        if (verified) verified.raw.fill(0);
+      }
+    }
     async close() {
       // An accepted edit is encrypted locally before its form closes. Wait for
       // that short checkpoint; network errors cannot make the draft disappear.
       await this.queue;
+      if (this.recovering) await this.recovering.catch(() => {});
       this.closed = true;
       this.data = null;
       if (this.vault) this.vault.raw.fill(0);
